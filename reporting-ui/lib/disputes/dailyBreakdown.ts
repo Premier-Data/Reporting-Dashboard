@@ -6,6 +6,8 @@
 export const SYDNEY_TZ = "Australia/Sydney";
 
 export interface DailyDispute {
+  /** Accuracy check the dispute belongs to (used by the drill-down grouping). */
+  check_id?: number;
   created_at: string;
   raised_by: string | null;
   status: string;
@@ -122,8 +124,32 @@ function personKey(name: string | null | undefined): { key: string; person: stri
   return { key: person.toLowerCase(), person };
 }
 
+interface MeasureEvent<T> {
+  dispute: T;
+  name: string | null;
+  at: string | null;
+}
+
+/**
+ * The single definition of what each measure counts: Raised = every dispute,
+ * by raised_by at created_at; Resolved = disputes with status != open and a
+ * resolved_at, by resolved_by at resolved_at. Both the table counts and the
+ * drill-down read from here so they cannot drift.
+ */
+function measureEvents<T extends DailyDispute>(
+  disputes: readonly T[],
+  measure: DailyMeasure
+): MeasureEvent<T>[] {
+  if (measure === "raised") {
+    return disputes.map((d) => ({ dispute: d, name: d.raised_by, at: d.created_at }));
+  }
+  return disputes
+    .filter((d) => d.status !== "open" && d.resolved_at)
+    .map((d) => ({ dispute: d, name: d.resolved_by, at: d.resolved_at }));
+}
+
 function buildTable(
-  events: { name: string | null; at: string | null }[],
+  events: readonly MeasureEvent<unknown>[],
   days: string[],
   roles: ReadonlyMap<string, string>
 ): DailyTable {
@@ -162,17 +188,78 @@ export function buildDailyBreakdown(
 ): DailyBreakdown {
   const days = daysInRange(range.from, range.to);
   return {
-    raised: buildTable(
-      disputes.map((d) => ({ name: d.raised_by, at: d.created_at })),
-      days,
-      roles
-    ),
-    resolved: buildTable(
-      disputes
-        .filter((d) => d.status !== "open" && d.resolved_at)
-        .map((d) => ({ name: d.resolved_by, at: d.resolved_at })),
-      days,
-      roles
-    ),
+    raised: buildTable(measureEvents(disputes, "raised"), days, roles),
+    resolved: buildTable(measureEvents(disputes, "resolved"), days, roles),
   };
+}
+
+/**
+ * Which cell(s) to drill into. `person` is a DailyRow.key ("" = Unknown),
+ * `day` a Sydney "yyyy-mm-dd". Omit one for the person total (all days) or the
+ * day total (everyone). `people` restricts to those row keys (the Daily tab's
+ * person search, which the totals row follows).
+ */
+export interface DrillScope {
+  person?: string | null;
+  day?: string | null;
+  people?: ReadonlySet<string> | null;
+}
+
+/**
+ * The disputes behind a cell: exactly the ones buildDailyBreakdown counts for
+ * the same measure, range and scope. Pass the same (already check-type
+ * filtered) disputes the table was built from.
+ */
+export function selectDisputes<T extends DailyDispute>(
+  disputes: readonly T[],
+  range: { from: string; to: string },
+  measure: DailyMeasure,
+  scope: DrillScope = {}
+): T[] {
+  const inRange = new Set(daysInRange(range.from, range.to));
+  const out: T[] = [];
+  for (const e of measureEvents(disputes, measure)) {
+    const day = sydneyDay(e.at);
+    if (!day || !inRange.has(day)) continue;
+    if (scope.day != null && day !== scope.day) continue;
+    const { key } = personKey(e.name);
+    if (scope.person != null && key !== scope.person) continue;
+    if (scope.people && !scope.people.has(key)) continue;
+    out.push(e.dispute);
+  }
+  return out;
+}
+
+/** Group disputes by accuracy check, biggest group first. */
+export function groupByCheck<T extends DailyDispute>(
+  disputes: readonly T[]
+): { checkId: number; disputes: T[] }[] {
+  const map = new Map<number, T[]>();
+  for (const d of disputes) {
+    const id = d.check_id ?? -1;
+    const arr = map.get(id);
+    if (arr) arr.push(d);
+    else map.set(id, [d]);
+  }
+  return [...map.entries()]
+    .map(([checkId, ds]) => ({ checkId, disputes: ds }))
+    .sort((a, b) => b.disputes.length - a.disputes.length || a.checkId - b.checkId);
+}
+
+let clockFmt: Intl.DateTimeFormat | null = null;
+/** "10/06/2025, 12:00 pm" in Sydney time; an em dash when missing or unparseable. */
+export function fmtSydneyDateTime(iso: string | null | undefined): string {
+  if (!iso) return "\u2014";
+  const t = new Date(iso);
+  if (Number.isNaN(t.getTime())) return "\u2014";
+  clockFmt ??= new Intl.DateTimeFormat("en-AU", {
+    timeZone: SYDNEY_TZ,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+  return clockFmt.format(t);
 }

@@ -4,13 +4,16 @@ import { Download } from "lucide-react";
 import SortableTh from "@/components/UI/SortableTh";
 import { useTableSort, type SortColumn } from "@/lib/tableSort";
 import { listUsers, ROLE_LABELS, type Role } from "@/lib/api/auth";
+import type { Dispute } from "@/lib/api/disputes";
+import DisputesDailyDrill, { type DrillCheckInfo } from "@/components/DisputesDailyDrill";
 import {
   RANGE_PRESETS,
   buildDailyBreakdown,
   daysInRange,
   presetRange,
+  selectDisputes,
   sydneyToday,
-  type DailyDispute,
+  type DrillScope,
   type DailyMeasure,
   type DailyRow,
 } from "@/lib/disputes/dailyBreakdown";
@@ -50,17 +53,24 @@ export default function DisputesDaily({
   checkType,
   onCheckTypeChange,
   typeCounts,
+  checkInfo,
+  onReview,
+  onViewMaster,
 }: {
   /** Already restricted to the page-wide check type. */
-  disputes: readonly DailyDispute[];
+  disputes: readonly Dispute[];
   checkType: CheckTypeFilter;
   onCheckTypeChange: (g: CheckTypeFilter) => void;
   typeCounts: Record<CheckTypeFilter, number>;
+  checkInfo: (checkId: number) => DrillCheckInfo;
+  onReview: (d: Dispute) => void;
+  onViewMaster?: (masterFile: string) => void;
 }) {
   const [range, setRange] = useState(() => presetRange("last7", sydneyToday()));
   const [measure, setMeasure] = useState<DailyMeasure>("raised");
   const [search, setSearch] = useState("");
   const [roles, setRoles] = useState<Map<string, string>>(new Map());
+  const [drill, setDrill] = useState<{ measure: DailyMeasure; scope: DrillScope; title: string; subtitle: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -109,6 +119,26 @@ export default function DisputesDaily({
     }
     return { byDay, total };
   }, [table.totals, filtered, q]);
+
+  const activeRange = validRange && !tooWide ? range : { from: "1", to: "0" };
+  const drillDisputes = useMemo(
+    () => (drill ? selectDisputes(disputes, activeRange, drill.measure, drill.scope) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [drill, disputes, range, validRange, tooWide]
+  );
+  // The totals row follows the person search, so its drill-down does too.
+  const searchKeys = useMemo(() => (q ? new Set(filtered.map((r) => r.key)) : null), [q, filtered]);
+  function openDrill(scope: DrillScope, who: string, when: string) {
+    const label = measure === "raised" ? "Raised" : "Resolved";
+    setDrill({ measure, scope, title: `${label} \u00b7 ${who}`, subtitle: when });
+  }
+  const fullDay = (d: string) => {
+    const s = shortDay(d);
+    return `${s.dow} ${s.dm}`;
+  };
+  const rangeLabel = `${effective.from} to ${effective.to}`;
+  const cellBtn =
+    "w-full rounded px-1 text-right tabular-nums hover:bg-sky-50 hover:text-sky-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400";
 
   const measureLabel = measure === "raised" ? "Raised" : "Resolved";
 
@@ -279,12 +309,36 @@ export default function DisputesDaily({
                         key={d}
                         className={`px-3 py-2 text-right tabular-nums ${n ? "text-slate-800" : "text-slate-300"}`}
                       >
-                        {n || "\u2013"}
+                        {n ? (
+                          <button
+                            type="button"
+                            className={cellBtn}
+                            title={`View the ${n} dispute${n === 1 ? "" : "s"}`}
+                            aria-label={`${r.person}, ${fullDay(d)}: ${n} ${measureLabel.toLowerCase()}. View disputes`}
+                            onClick={() => openDrill({ person: r.key, day: d }, r.person, fullDay(d))}
+                          >
+                            {n}
+                          </button>
+                        ) : (
+                          "\u2013"
+                        )}
                       </td>
                     );
                   })}
                   <td className="border-l border-slate-100 px-3 py-2 text-right font-semibold tabular-nums">
-                    {r.total}
+                    {r.total ? (
+                      <button
+                        type="button"
+                        className={cellBtn}
+                        title={`View the ${r.total} dispute${r.total === 1 ? "" : "s"}`}
+                        aria-label={`${r.person}, total: ${r.total} ${measureLabel.toLowerCase()}. View disputes`}
+                        onClick={() => openDrill({ person: r.key }, r.person, rangeLabel)}
+                      >
+                        {r.total}
+                      </button>
+                    ) : (
+                      0
+                    )}
                   </td>
                 </tr>
               ))}
@@ -300,16 +354,58 @@ export default function DisputesDaily({
                     key={d}
                     className="sticky bottom-0 z-10 border-t-2 border-slate-300 bg-slate-50 px-3 py-2.5 text-right tabular-nums"
                   >
-                    {totals.byDay[d] ?? 0}
+                    {totals.byDay[d] ? (
+                      <button
+                        type="button"
+                        className={cellBtn}
+                        title={`View the ${totals.byDay[d]} dispute${totals.byDay[d] === 1 ? "" : "s"}`}
+                        aria-label={`${fullDay(d)}, everyone: ${totals.byDay[d]} ${measureLabel.toLowerCase()}. View disputes`}
+                        onClick={() => openDrill({ day: d, people: searchKeys }, "Everyone", fullDay(d))}
+                      >
+                        {totals.byDay[d]}
+                      </button>
+                    ) : (
+                      0
+                    )}
                   </td>
                 ))}
                 <td className="sticky bottom-0 z-10 border-l border-t-2 border-slate-300 bg-slate-50 px-3 py-2.5 text-right tabular-nums">
-                  {totals.total}
+                  {totals.total ? (
+                    <button
+                      type="button"
+                      className={cellBtn}
+                      title={`View the ${totals.total} dispute${totals.total === 1 ? "" : "s"}`}
+                      aria-label={`Everyone, total: ${totals.total} ${measureLabel.toLowerCase()}. View disputes`}
+                      onClick={() => openDrill({ people: searchKeys }, "Everyone", rangeLabel)}
+                    >
+                      {totals.total}
+                    </button>
+                  ) : (
+                    0
+                  )}
                 </td>
               </tr>
             </tfoot>
           </table>
         </div>
+      )}
+      {drill && (
+        <DisputesDailyDrill
+          title={drill.title}
+          subtitle={drill.subtitle}
+          disputes={drillDisputes}
+          checkInfo={checkInfo}
+          onReview={onReview}
+          onViewMaster={
+            onViewMaster
+              ? (f) => {
+                  setDrill(null);
+                  onViewMaster(f);
+                }
+              : undefined
+          }
+          onClose={() => setDrill(null)}
+        />
       )}
       <p className="mt-3 text-xs text-slate-500">
         Days are Australia/Sydney calendar days. Raised = disputes created by the person that day; Resolved = disputes

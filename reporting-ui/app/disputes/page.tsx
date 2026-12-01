@@ -595,6 +595,14 @@ export default function DisputesPage() {
         }
     }
 
+    // Check label / master file / analyst for the Daily tab drill-down, the
+    // same values the Disputes tab rows show.
+    const dailyCheckInfo = (checkId: number) => ({
+        label: labelFor(checkId),
+        masterFile: checkById.get(checkId)?.file_name_master?.trim() ?? "",
+        analyst: checkById.get(checkId)?.analyst_name ?? "",
+    });
+
     function fmtDate(iso: string | null) {
         if (!iso) return "";
         return new Date(iso).toLocaleDateString("en-AU", {
@@ -675,6 +683,16 @@ export default function DisputesPage() {
                         checkType={checkType}
                         onCheckTypeChange={setCheckType}
                         typeCounts={typeCounts}
+                        checkInfo={dailyCheckInfo}
+                        onReview={(d) => openInReview(d)}
+                        onViewMaster={
+                            canResolve
+                                ? (file) => {
+                                      setMasterSel(masterKey(file));
+                                      setTab("bymaster");
+                                  }
+                                : undefined
+                        }
                     />
                 )}
                 {tab === "bymaster" && canResolve && (
