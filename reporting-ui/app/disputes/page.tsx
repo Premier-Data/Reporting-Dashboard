@@ -50,6 +50,7 @@ import { useAuth } from "@/components/auth/AuthContext";
 import DisputesPanel from "@/components/DisputesPanel";
 import DisputesDashboard from "@/components/DisputesDashboard";
 import DisputesByMaster from "@/components/DisputesByMaster";
+import DisputesDaily from "@/components/DisputesDaily";
 import { masterKey } from "@/lib/api/masterGroup";
 import {
     CHECK_TYPE_ORDER,
@@ -144,7 +145,7 @@ export default function DisputesPage() {
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState<Filter>("open");
     const [expanded, setExpanded] = useState<Set<number>>(new Set());
-    const [tab, setTab] = useState<"disputes" | "dashboard" | "bymaster">("disputes");
+    const [tab, setTab] = useState<"disputes" | "dashboard" | "bymaster" | "daily">("disputes");
     // Master (normalised key) to preselect on the By master tab.
     const [masterSel, setMasterSel] = useState<string | null>(null);
     const [search, setSearch] = useState("");
@@ -629,8 +630,8 @@ export default function DisputesPage() {
                 </div>
 
                 <div className="mb-4 flex gap-1 border-b border-slate-200" role="tablist">
-                    {(["disputes", "dashboard", "bymaster"] as const)
-                        .filter((t) => t !== "bymaster" || canResolve)
+                    {(["disputes", "dashboard", "bymaster", "daily"] as const)
+                        .filter((t) => (t !== "bymaster" && t !== "daily") || canResolve)
                         .map((t) => (
                         <button
                             key={t}
@@ -668,6 +669,14 @@ export default function DisputesPage() {
                     </>
                 )}
 
+                {tab === "daily" && canResolve && (
+                    <DisputesDaily
+                        disputes={typeDisputes}
+                        checkType={checkType}
+                        onCheckTypeChange={setCheckType}
+                        typeCounts={typeCounts}
+                    />
+                )}
                 {tab === "bymaster" && canResolve && (
                     <DisputesByMaster
                         disputes={typeDisputes}
