@@ -46,6 +46,7 @@ import {
     type Instance,
 } from "@/lib/comparison/xml-compare";
 import MasterEditModal from "@/components/MasterEditModal";
+import { SkipControls } from "@/components/video/SkipControls";
 import { useAuth } from "@/components/auth/AuthContext";
 import DisputesPanel from "@/components/DisputesPanel";
 import DisputesDashboard from "@/components/DisputesDashboard";
@@ -1442,8 +1443,10 @@ function DisputeReviewModal({
                 {/* Body: video (left, larger) + both timelines (right) */}
                 <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[2fr_1fr]">
                     {/* Video */}
-                    <div className="flex min-h-0 items-center justify-center bg-black p-2">
+                    <div className="flex min-h-0 flex-col items-center justify-center gap-1 bg-black p-2">
                         {videoUrl ? (
+                            <>
+                            <div className="flex min-h-0 w-full flex-1 items-center justify-center">
                             <video
                                 ref={videoRef}
                                 src={videoUrl}
@@ -1453,6 +1456,9 @@ function DisputeReviewModal({
                                 }
                                 className="max-h-full max-w-full"
                             />
+                            </div>
+                            <SkipControls videoRef={videoRef} keyboard />
+                            </>
                         ) : (
                             <p className="text-sm text-slate-400">
                                 No video URL saved for this check.

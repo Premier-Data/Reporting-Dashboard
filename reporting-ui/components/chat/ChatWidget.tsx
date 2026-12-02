@@ -22,6 +22,7 @@ import {
   Maximize2,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthContext";
+import { VideoWithSkip } from "@/components/video/SkipControls";
 import { linkify } from "@/components/chat/linkify";
 import {
   getConversationsForUser,
@@ -440,9 +441,8 @@ export default function ChatWidget() {
                                 className="max-h-52 w-full max-w-[200px] rounded-lg object-cover"
                               />
                             ) : m.attachment_type === "video" ? (
-                              <video
+                              <VideoWithSkip
                                 src={m.attachment_url}
-                                controls
                                 className="max-h-52 w-full max-w-[220px] rounded-lg"
                               />
                             ) : (

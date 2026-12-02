@@ -129,6 +129,7 @@ import {
   type CategoryPart,
 } from "@/lib/comparison/player-category-tally";
 import MasterEditModal from "@/components/MasterEditModal";
+import { SkipControls } from "@/components/video/SkipControls";
 import {
   buildSeekClips,
   currentSeekIndex,
@@ -4518,8 +4519,10 @@ function AccuracyCompareInner() {
             <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[2fr_1fr]">
               {/* Left: video (or a placeholder when no video is available —
                   the filtered instance list on the right still works). */}
-              <div className="flex min-h-0 items-center justify-center bg-black p-2">
+              <div className="flex min-h-0 flex-col items-center justify-center gap-1 bg-black p-2">
                 {videoUrl.trim() ? (
+                  <>
+                  <div className="flex min-h-0 w-full flex-1 items-center justify-center">
                   <video
                     ref={videoRef}
                     src={videoUrl.trim()}
@@ -4534,6 +4537,9 @@ function AccuracyCompareInner() {
                     }}
                     className="max-h-full max-w-full"
                   />
+                  </div>
+                  <SkipControls videoRef={videoRef} keyboard />
+                  </>
                 ) : (
                   <div className="px-6 text-center text-sm text-slate-400">
                     No game video for this fixture. The filtered instances are

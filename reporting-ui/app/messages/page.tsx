@@ -16,6 +16,7 @@ import {
   Check,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthContext";
+import { VideoWithSkip } from "@/components/video/SkipControls";
 import { linkify } from "@/components/chat/linkify";
 import {
   getConversationsForUser,
@@ -499,9 +500,8 @@ function MessagesInner() {
                                   className="max-h-64 w-full max-w-[220px] rounded-lg object-cover"
                                 />
                               ) : m.attachment_type === "video" ? (
-                                <video
+                                <VideoWithSkip
                                   src={m.attachment_url}
-                                  controls
                                   className="max-h-64 w-full max-w-[260px] rounded-lg"
                                 />
                               ) : (

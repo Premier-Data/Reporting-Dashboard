@@ -47,6 +47,7 @@ import { resolveJadeUidByVideo } from "@/lib/api/jadeCompMap";
 import { compIdForName } from "@/lib/api/jadeComps";
 import { getAllocatedVideoUrlsForAnalyst } from "@/lib/api/compFixtures";
 import { useAuth } from "@/components/auth/AuthContext";
+import { SkipControls } from "@/components/video/SkipControls";
 import type {
   FixtureReport,
   FixtureTimeline,
@@ -1131,6 +1132,7 @@ export default function FixtureReviewPage() {
                     <div className="flex items-center gap-3 bg-[#111f35] px-3 py-2 text-xs text-slate-400">
                       <Film size={14} />
                       <span className="font-mono">{formatClock(videoTime)}</span>
+                      <SkipControls videoRef={videoRef} keyboard />
                       <label className="ml-auto flex items-center gap-2">
                         Sync offset (s)
                         <input
