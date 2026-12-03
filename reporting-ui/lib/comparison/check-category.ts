@@ -56,3 +56,22 @@ export function suggestCheckCategory(args: {
     if (groupsWithEvents >= 1) return "specific_stats";
     return "full_game";
 }
+
+const STORED_CATEGORIES: readonly CheckCategory[] = [
+    "full_game",
+    "specific_stats",
+    "golden_accuracy",
+];
+
+/**
+ * The category to show when opening a SAVED check. The stored value always
+ * wins over suggestCheckCategory (a golden check is often chosen by hand and
+ * its overlap-scoped ratio would recompute to full_game). Returns null for a
+ * legacy row (null/undefined) or an unrecognised string, so the caller keeps
+ * the auto-suggestion as the default.
+ */
+export function resolveLoadedCategory(
+    stored: string | null | undefined
+): CheckCategory | null {
+    return STORED_CATEGORIES.find((c) => c === stored) ?? null;
+}

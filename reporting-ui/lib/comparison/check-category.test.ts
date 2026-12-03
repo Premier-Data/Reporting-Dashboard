@@ -3,7 +3,7 @@
 // priority order: golden-by-ratio first (with the analystTotal=0 guard), then
 // group-count classification (3+ → full, 1-2 → specific, 0 → full default).
 import { describe, it, expect } from "vitest";
-import { suggestCheckCategory } from "./check-category";
+import { resolveLoadedCategory, suggestCheckCategory } from "./check-category";
 import type { AccuracyGroup, PlayerAccuracy } from "./player-accuracy";
 
 // Minimal AccuracyGroup — the helper only reads `.master`, so the rest is
@@ -94,5 +94,25 @@ describe("suggestCheckCategory", () => {
       playerAccuracy: accuracy({}),
     });
     expect(result).toBe("full_game");
+  });
+});
+
+describe("resolveLoadedCategory", () => {
+  it("keeps a stored golden_accuracy check as golden_accuracy", () => {
+    expect(resolveLoadedCategory("golden_accuracy")).toBe("golden_accuracy");
+  });
+  it("keeps a stored full_game check as full_game", () => {
+    expect(resolveLoadedCategory("full_game")).toBe("full_game");
+  });
+  it("keeps a stored specific_stats check as specific_stats", () => {
+    expect(resolveLoadedCategory("specific_stats")).toBe("specific_stats");
+  });
+  it("returns null for legacy rows saved before categories existed", () => {
+    expect(resolveLoadedCategory(null)).toBeNull();
+    expect(resolveLoadedCategory(undefined)).toBeNull();
+  });
+  it("returns null for empty or unknown stored values", () => {
+    expect(resolveLoadedCategory("")).toBeNull();
+    expect(resolveLoadedCategory("Golden Accuracy")).toBeNull();
   });
 });

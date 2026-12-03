@@ -118,7 +118,10 @@ import {
   type AccuracyGroup,
 } from "@/lib/comparison/player-accuracy";
 import { computeAflPlayerAccuracy } from "@/lib/comparison/afl-player-accuracy";
-import { suggestCheckCategory } from "@/lib/comparison/check-category";
+import {
+  resolveLoadedCategory,
+  suggestCheckCategory,
+} from "@/lib/comparison/check-category";
 import {
   computePlayerCategoryTally,
   categoryAccuracy,
@@ -1837,6 +1840,7 @@ function AccuracyCompareInner() {
               // Fresh compare — drop any previously-loaded saved check.
               setLoadedCheckId(null);
               setLoadedCheckMeta(null);
+              setCheckCategoryEdited(false);
               setCheckAnalystName(null);
               setDisputes([]);
               // Master video wins — set it whenever present.
@@ -1988,6 +1992,11 @@ function AccuracyCompareInner() {
         createdAt: check.created_at,
         category: check.category ?? null,
       });
+      // The stored category wins over the auto-suggestion (a golden check
+      // would otherwise recompute to full_game). Legacy/unknown -> suggest.
+      const storedCategory = resolveLoadedCategory(check.category);
+      if (storedCategory) setCheckCategory(storedCategory);
+      setCheckCategoryEdited(storedCategory != null);
       reloadDisputes(check.id);
 
       // Deep-link: open the review focused on the disputed stat and seek to
