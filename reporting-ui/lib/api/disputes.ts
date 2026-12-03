@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { createCache } from "@/lib/api/cache";
+import { isArchived } from "@/lib/disputes/archive";
 
 // ======================================================================
 // Instance disputes: flag a specific coded instance in a saved accuracy
@@ -250,7 +251,7 @@ async function fetchOpenDisputeCounts(): Promise<Record<number, number>> {
     while (true) {
         const { data, error } = await supabase
             .from("accuracy_disputes")
-            .select("check_id, accuracy_checks!inner(deleted_at)")
+            .select("check_id, created_at, accuracy_checks!inner(deleted_at)")
             .eq("status", "open")
             .is("deleted_at", null)
             .is("accuracy_checks.deleted_at", null)
@@ -263,6 +264,8 @@ async function fetchOpenDisputeCounts(): Promise<Record<number, number>> {
         }
         if (!data || data.length === 0) break;
         for (const r of data) {
+            // Archived (raised over ARCHIVE_AFTER_DAYS Sydney days ago) disputes are not counted.
+            if (isArchived(r as { created_at: string })) continue;
             const id = (r as { check_id: number }).check_id;
             counts[id] = (counts[id] ?? 0) + 1;
         }

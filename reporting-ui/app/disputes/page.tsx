@@ -61,6 +61,7 @@ import {
     type CheckTypeFilter,
 } from "@/lib/disputes/checkTypeFilter";
 import { applyResolutionLocal, type Outcome } from "@/lib/disputes/bulkResolve";
+import { visibleDisputes, isArchived, ARCHIVE_AFTER_DAYS } from "@/lib/disputes/archive";
 import SportToggle, { type SportFilter } from "@/components/SportToggle";
 import {
     findUserByAnalystName,
@@ -141,7 +142,10 @@ export default function DisputesPage() {
         }
     }
 
-    const [disputes, setDisputes] = useState<Dispute[]>([]);
+    // Every dispute the user may see (archived included). `disputes` below is
+    // the archive-filtered view that all totals, lists and exports use.
+    const [allDisputes, setDisputes] = useState<Dispute[]>([]);
+    const [showArchived, setShowArchived] = useState(false);
     const [checks, setChecks] = useState<AccuracyCheckMeta[]>([]);
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState<Filter>("open");
@@ -233,6 +237,18 @@ export default function DisputesPage() {
         load();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ready, user?.role, user?.analyst_name]);
+
+    const isAdminUser = user?.role === "admin" || user?.role === "super_admin";
+    // Archived (raised > 30 Sydney days ago, any status) are hidden unless an
+    // admin turns "Show archived" on.
+    const disputes = useMemo(
+        () => visibleDisputes(allDisputes, isAdminUser && showArchived),
+        [allDisputes, isAdminUser, showArchived]
+    );
+    const archivedCount = useMemo(
+        () => allDisputes.filter((d) => isArchived(d)).length,
+        [allDisputes]
+    );
 
     const checkById = useMemo(() => {
         const m = new Map<number, AccuracyCheckMeta>();
@@ -478,6 +494,16 @@ export default function DisputesPage() {
                   ),
         [disputes, checkById, checkType]
     );
+    // The Daily tab is a dated history view: it keeps archived disputes.
+    const dailyDisputes = useMemo(
+        () =>
+            checkType === "all"
+                ? allDisputes
+                : allDisputes.filter((d) =>
+                      matchesCheckType(checkById.get(d.check_id)?.category, checkType)
+                  ),
+        [allDisputes, checkById, checkType]
+    );
     const typeChecks = useMemo(
         () =>
             checkType === "all"
@@ -635,6 +661,24 @@ export default function DisputesPage() {
                         </span>{" "}
                         · {counts.total} total across {groups.length} fixture
                         {groups.length === 1 ? "" : "s"}.
+                        {archivedCount > 0 && (
+                            <>
+                                {" "}
+                                {showArchived && isAdminUser
+                                    ? `Includes ${archivedCount} archived (raised over ${ARCHIVE_AFTER_DAYS} days ago).`
+                                    : `${archivedCount} older than ${ARCHIVE_AFTER_DAYS} days archived and not counted.`}
+                            </>
+                        )}
+                        {isAdminUser && archivedCount > 0 && (
+                            <label className="ml-3 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                                <input
+                                    type="checkbox"
+                                    checked={showArchived}
+                                    onChange={(e) => setShowArchived(e.target.checked)}
+                                />
+                                Show archived
+                            </label>
+                        )}
                     </p>
                 </div>
 
@@ -680,10 +724,10 @@ export default function DisputesPage() {
 
                 {tab === "daily" && canResolve && (
                     <DisputesDaily
-                        disputes={typeDisputes}
+                        disputes={dailyDisputes}
                         checkType={checkType}
                         onCheckTypeChange={setCheckType}
-                        typeCounts={typeCounts}
+                        typeCounts={countByCheckType(allDisputes, (d) => checkById.get(d.check_id)?.category)}
                         checkInfo={dailyCheckInfo}
                         onReview={(d) => openInReview(d)}
                         onViewMaster={

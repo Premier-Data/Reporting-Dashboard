@@ -103,6 +103,7 @@ import {
 } from "@/lib/api/analysts";
 import { useAuth } from "@/components/auth/AuthContext";
 import DisputesPanel from "@/components/DisputesPanel";
+import { excludeArchived } from "@/lib/disputes/archive";
 import SportToggle, { type SportFilter } from "@/components/SportToggle";
 
 function pct(v: number) {
@@ -469,7 +470,7 @@ export default function AccuracyChecksPage() {
 
   async function loadDisputePanel(checkId: number) {
     try {
-      setPanelDisputes(await getDisputesForCheck(checkId));
+      setPanelDisputes(excludeArchived(await getDisputesForCheck(checkId)));
     } catch (err) {
       console.error(err);
     }
