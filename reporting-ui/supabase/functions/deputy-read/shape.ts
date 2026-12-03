@@ -235,3 +235,30 @@ export function parseDateRange(
     ...(to != null ? { to } : {}),
   };
 }
+
+/** Reference resources: full reads, no date window. Synced so new names resolve. */
+export const REFERENCE_RESOURCES = ["OperationalUnit", "Employee"] as const;
+/** Time-based resources synced for the read window. */
+export const TIME_RESOURCES = ["Timesheet", "Roster"] as const;
+
+/**
+ * Bodies for the `?sync=1` deputy-sync calls. Reference data is a SEPARATE
+ * request from Timesheet/Roster so a reference failure (HTTP 207, retries)
+ * cannot flip `synced` or consume the Timesheet/Roster time budget.
+ */
+export function buildSyncBodies(window: { startDate: string; endDate: string }) {
+  return {
+    reference: {
+      resources: [...REFERENCE_RESOURCES],
+      mode: "manual",
+      dryRun: false,
+    },
+    timeBased: {
+      resources: [...TIME_RESOURCES],
+      mode: "manual",
+      startDate: window.startDate,
+      endDate: window.endDate,
+      dryRun: false,
+    },
+  };
+}

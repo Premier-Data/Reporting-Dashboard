@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import {
   resolveEmployeeName,
   buildEmployeeMap,
@@ -9,6 +11,7 @@ import {
   shouldSync,
   sydneySyncWindow,
   parseDateRange,
+  buildSyncBodies,
 } from "../../supabase/functions/deputy-read/shape";
 
 // ── Employee name resolution ─────────────────────────────────────────────────
@@ -291,5 +294,59 @@ describe("parseDateRange", () => {
   it("rejects spans over 400 days, allows exactly 400", () => {
     expect(parseDateRange("2025-01-01", "2026-02-06").ok).toBe(false); // 401 days
     expect(parseDateRange("2025-01-01", "2026-02-05").ok).toBe(true); // 400 days
+  });
+});
+
+describe("buildSyncBodies (reference data refreshed separately)", () => {
+  const w = { startDate: "2026-11-01", endDate: "2026-12-30" };
+  const b = buildSyncBodies(w);
+  it("reference body syncs areas and employees with no dates", () => {
+    expect(b.reference.resources).toEqual(["OperationalUnit", "Employee"]);
+    expect(b.reference).not.toHaveProperty("startDate");
+    expect(b.reference).not.toHaveProperty("endDate");
+  });
+  it("time body keeps Timesheet + Roster and the window", () => {
+    expect(b.timeBased.resources).toEqual(["Timesheet", "Roster"]);
+    expect(b.timeBased.startDate).toBe(w.startDate);
+    expect(b.timeBased.endDate).toBe(w.endDate);
+  });
+  it("both are manual, non-dry-run, and separate objects", () => {
+    for (const x of [b.reference, b.timeBased]) {
+      expect(x.mode).toBe("manual");
+      expect(x.dryRun).toBe(false);
+    }
+    expect(b.reference).not.toBe(b.timeBased);
+    expect(b.timeBased.resources).not.toContain("Employee");
+  });
+});
+
+describe("migration 016 (cron refreshes reference data)", () => {
+  const dir = join(process.cwd(), "migrations");
+  const file = readdirSync(dir).find((f) => f.startsWith("016_"));
+  const sql = file ? readFileSync(join(dir, file), "utf8").toLowerCase() : "";
+  it("exists with no secrets, url or schedule changes", () => {
+    expect(file).toBe("016_deputy_cron_reference_data.sql");
+    expect(sql).not.toMatch(/https?:\/\//);
+    expect(sql).not.toContain("cron.schedule");
+  });
+  it.each([
+    ["run_daily_timesheet_sync", "v_hour = 22 and v_minute >= 30"],
+    ["run_noon_timesheet_sync", "v_hour = 12 and v_minute >= 0"],
+  ])("%s posts reference data then Timesheet/Roster", (name, gate) => {
+    const start = sql.indexOf(`create or replace function deputy.${name}()`);
+    expect(start).toBeGreaterThan(-1);
+    const rest = sql.slice(start + 10);
+    const next = rest.indexOf("create or replace function");
+    const body = rest.slice(0, next === -1 ? undefined : next);
+    expect(body).toContain("'operationalunit'".replace("operationalunit", "operationalunit"));
+    expect(body).toContain("'employee'");
+    expect(body).toContain("'timesheet'");
+    expect(body).toContain("'roster'");
+    expect(body.match(/net\.http_post/g)).toHaveLength(2);
+    expect(body.indexOf("'employee'")).toBeLessThan(body.indexOf("'timesheet'"));
+    expect(body).toContain(gate);
+    expect(sql).toContain(
+      `revoke all on function deputy.${name}() from public, anon, authenticated`
+    );
   });
 });

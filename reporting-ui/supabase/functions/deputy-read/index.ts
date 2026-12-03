@@ -25,7 +25,7 @@
 // invalid_date) restrict rosters by roster_date / timesheets by timesheet_date.
 // Absent = unfiltered.
 //
-// Optional ?sync=1: before reading, trigger a fixed-scope deputy-sync (Timesheet +
+// Optional ?sync=1: before reading, refresh reference data (OperationalUnit + Employee, separate best-effort request) then trigger a fixed-scope deputy-sync (Timesheet +
 // Roster, 14 Sydney days back to 28 days forward, manual, not dry-run). Nothing but sync=1 is
 // read from the request. A server-side throttle (deputy.sync_runs, 60s) skips
 // redundant syncs and FAILS SAFE (no sync) if it cannot be checked. Any sync
@@ -41,6 +41,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
   attachNames,
   buildEmployeeMap,
+  buildSyncBodies,
   buildUnitMap,
   distinctIds,
   needsAnotherPage,
@@ -70,6 +71,7 @@ const PAGE = 1000;
 
 const SYNC_THROTTLE_SECONDS = 60;
 const SYNC_TIMEOUT_MS = 55_000;
+const REFERENCE_SYNC_TIMEOUT_MS = 15_000;
 
 // Shape of a single PostgREST ranged response (data + error), narrowed to what
 // the pagination loop needs.
@@ -214,9 +216,9 @@ async function maybeSync(
   const now = Date.now();
   if (!shouldSync(last, now, SYNC_THROTTLE_SECONDS)) return false;
 
-  const { startDate, endDate } = sydneySyncWindow(now);
-  try {
-    const res = await fetch(`${supaUrl}/functions/v1/deputy-sync`, {
+  const bodies = buildSyncBodies(sydneySyncWindow(now));
+  const postSync = (body: unknown, timeoutMs: number) =>
+    fetch(`${supaUrl}/functions/v1/deputy-sync`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -224,15 +226,24 @@ async function maybeSync(
         Authorization: `Bearer ${serviceKey}`,
         apikey: serviceKey,
       },
-      body: JSON.stringify({
-        resources: ["Timesheet", "Roster"],
-        mode: "manual",
-        startDate,
-        endDate,
-        dryRun: false,
-      }),
-      signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
     });
+  // Reference data (employees, areas) first, best-effort: its result never
+  // affects `synced` and a failure never blocks the Timesheet/Roster sync.
+  try {
+    const refRes = await postSync(bodies.reference, REFERENCE_SYNC_TIMEOUT_MS);
+    if (refRes.status !== 200) {
+      console.error("deputy-read reference sync failed: HTTP", refRes.status);
+    }
+  } catch (err) {
+    console.error(
+      "deputy-read reference sync request failed:",
+      err instanceof Error ? err.name : "unknown"
+    );
+  }
+  try {
+    const res = await postSync(bodies.timeBased, SYNC_TIMEOUT_MS);
     if (res.status !== 200) {
       console.error("deputy-read sync failed: HTTP", res.status);
       return false;
@@ -245,9 +256,7 @@ async function maybeSync(
     );
     return false;
   }
-}
-
-type DateRange = { from?: string; to?: string };
+}type DateRange = { from?: string; to?: string };
 
 async function readRosters(
   supabase: SupabaseClient,
