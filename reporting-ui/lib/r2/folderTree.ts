@@ -10,8 +10,9 @@ export type VisibleRow = {
     pctOfParent: number | null;
 };
 
-const GB = 1024 ** 3;
-const TB = 1024 ** 4;
+// Decimal units, as Cloudflare reports them: 1 GB = 1000^3 bytes, 1 TB = 1000^4 bytes.
+export const GB = 1000 ** 3;
+export const TB = 1000 ** 4;
 
 /** GB below 1 TB, otherwise TB, 2 decimal places. */
 export function formatBytes(bytes: number): string {

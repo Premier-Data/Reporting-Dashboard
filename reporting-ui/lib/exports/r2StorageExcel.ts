@@ -2,9 +2,8 @@
 // All folders are listed flat, largest first. Parent folders include their
 // nested folders, so do not add parent and child rows together.
 import type { R2Snapshot } from "../../../playhq-worker/src/r2Report";
+import { GB, TB } from "../r2/folderTree";
 
-const GB = 1024 ** 3;
-const TB = 1024 ** 4;
 const HEADERS = ["Folder", "Files", "Size_GB", "Size_TB", "Size_Bytes"];
 
 const gb = (b: number) => Math.round((b / GB) * 100) / 100;
