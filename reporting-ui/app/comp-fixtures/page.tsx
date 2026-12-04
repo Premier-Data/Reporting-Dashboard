@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { THEME } from "@/lib/theme";
+import { formatFileSize } from "@/lib/format/bytes";
 import {
   queryCompFixtures,
   getCompFacets,
@@ -99,9 +100,7 @@ function formatSize(state: SizeState | undefined): string {
   if (state === "checking") return "Checking…";
   if (state === "unknown" || state === undefined) return "—";
   if (state <= 0) return "—";
-  const gb = state / 1024 / 1024 / 1024;
-  if (gb >= 1) return `${gb.toFixed(2)} GB`;
-  return `${(state / 1024 / 1024).toFixed(0)} MB`;
+  return formatFileSize(state);
 }
 
 // Fixtures sourced live from the S3 competition JSONs (c_421..c_859), kept

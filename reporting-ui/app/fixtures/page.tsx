@@ -36,6 +36,7 @@ import {
 import { syncGamesToApi } from "@/lib/api/fixtures";
 
 import { supabase } from "@/lib/supabase";
+import { formatFileSize } from "@/lib/format/bytes";
 import { mapFixtureWeekTT } from "@/lib/analytics/season";
 import {
     defaultSeasonWeek,
@@ -1058,29 +1059,7 @@ export default function FixturesPage() {
         }
 
 
-        const gb =
-            bytes /
-            1024 /
-            1024 /
-            1024;
-
-
-        if (
-            gb >= 1
-        ) {
-
-            return `${gb.toFixed(2)} GB`;
-
-        }
-
-
-        const mb =
-            bytes /
-            1024 /
-            1024;
-
-
-        return `${mb.toFixed(0)} MB`;
+        return formatFileSize(bytes);
 
     }
     /*

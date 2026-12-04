@@ -7,6 +7,7 @@ import type { TTGame } from "@/types/ttgame";
 import type { DownloadJob } from "@/lib/api/downloadJobs";
 import type { AutoDownloadAnalyst } from "@/lib/api/analysts";
 import RecommendationDetails from "./RecommendationDetails";
+import { formatFileSize, speedToBytesPerSec } from "@/lib/format/bytes";
 
 const weekDays = [
   { short: "Sa", full: "Saturday" },
@@ -454,23 +455,13 @@ export default function RecommendationTable({
 
           const etaSeconds =
             speed > 0 && total > 0
-              ? remainingBytes / (speed * 1024 * 1024)
+              ? remainingBytes / speedToBytesPerSec(speed)
               : 0;
 
           const formatBytes = (bytes: number) => {
             if (bytes <= 0) return "0 MB";
 
-            const gb =
-              bytes / 1024 / 1024 / 1024;
-
-            if (gb >= 1) {
-              return `${gb.toFixed(2)} GB`;
-            }
-
-            const mb =
-              bytes / 1024 / 1024;
-
-            return `${mb.toFixed(0)} MB`;
+            return formatFileSize(bytes);
           };
 
           const formatEta = (seconds: number) => {
