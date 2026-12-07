@@ -86,6 +86,7 @@ import {
 import {
   jsonEventsToInstances,
   serializeInstancesToJson,
+  buildInstancesJsonDownload,
   playerNumberMapFromReport,
   type JsonEvent,
 } from "@/lib/comparison/json-adapter";
@@ -1228,18 +1229,24 @@ function AccuracyCompareInner() {
   // Download the (possibly edited) master timeline as JSON, built from the
   // parsed instances (independent of the master's source format). Round-trips
   // through jsonEventsToInstances / instancesFromRaw.
-  const downloadMasterJson = () => {
-    if (!master) return;
-    const json = serializeInstancesToJson(master.instances);
+  const downloadInstancesJson = (
+    file: { name: string; instances: Instance[] } | null
+  ) => {
+    if (!file) return;
+    const { json, fileName } = buildInstancesJsonDownload(
+      file.name,
+      file.instances
+    );
     const blob = new Blob([json], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    const base = master.name.replace(/\.(xml|json)$/i, "");
-    a.download = `${base}.json`;
+    a.download = fileName;
     a.click();
     URL.revokeObjectURL(url);
   };
+  const downloadMasterJson = () => downloadInstancesJson(master);
+  const downloadAnalystJson = () => downloadInstancesJson(analyst);
 
   // Save the corrected master back to EVERY check of this master (shared
   // source of truth), re-grading each against its own analyst. Only available
@@ -4195,8 +4202,18 @@ function AccuracyCompareInner() {
                 <div className="border-l border-slate-200 p-3">
                   Master {master ? `· ${master.name}` : ""}
                 </div>
-                <div className="border-l border-slate-200 p-3">
-                  Analyst {analyst ? `· ${analyst.name}` : ""}
+                <div className="flex items-center gap-2 border-l border-slate-200 p-3">
+                  <span className="min-w-0 flex-1 truncate">
+                    Analyst {analyst ? `· ${analyst.name}` : ""}
+                  </span>
+                  {analyst && (
+                    <button
+                      onClick={downloadAnalystJson}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold normal-case tracking-normal text-slate-700 hover:bg-slate-50"
+                    >
+                      <Download size={13} /> Download JSON
+                    </button>
+                  )}
                 </div>
               </div>
               <div className="max-h-[600px] overflow-y-auto">

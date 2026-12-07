@@ -673,3 +673,18 @@ export function serializeInstancesToJson(instances: Instance[]): string {
     2
   );
 }
+
+/**
+ * Build the JSON download for a loaded timeline file: the serialized content
+ * plus a file name (source name with its .xml/.json extension swapped for
+ * .json). Shared by the master and analyst "Download JSON" buttons.
+ */
+export function buildInstancesJsonDownload(
+  sourceName: string,
+  instances: Instance[]
+): { json: string; fileName: string } {
+  return {
+    json: serializeInstancesToJson(instances),
+    fileName: `${sourceName.replace(/\.(xml|json)$/i, "")}.json`,
+  };
+}
