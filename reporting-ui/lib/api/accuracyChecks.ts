@@ -1618,6 +1618,23 @@ export async function getSavedMasterXml(
     return ((data as any)?.xml_master as string | null) ?? null;
 }
 
+/** Analyst-only fetch: pulls just xml_analyst for one check (low egress). */
+export async function getSavedAnalystXml(
+    checkId: number
+): Promise<string | null> {
+    const { data, error } = await supabase
+        .from("accuracy_checks")
+        .select("xml_analyst")
+        .eq("id", checkId)
+        .single();
+
+    if (error) {
+        console.error("Failed loading saved analyst XML:", error);
+        return null;
+    }
+    return ((data as any)?.xml_analyst as string | null) ?? null;
+}
+
 /**
  * Fetch a single accuracy check by id (used to re-open a saved check in
  * the Accuracy Comparison tab).

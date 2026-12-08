@@ -32,6 +32,7 @@ import {
   getAccuracyChecksMeta,
   getAccuracyChecksXml,
   getSavedMasterXml,
+  getSavedAnalystXml,
   summariseByAnalyst,
   deleteAccuracyCheck,
   restoreAccuracyCheck,
@@ -70,6 +71,10 @@ import {
   type Instance,
 } from "@/lib/comparison/xml-compare";
 import { serializeInstancesToJson } from "@/lib/comparison/json-adapter";
+import {
+  buildAnalystCheckFileName,
+  serializeAnalystExport,
+} from "@/lib/accuracyHistoryExport";
 import { sortAnalystOptionsAZ } from "@/lib/comparison/sort-analyst-options";
 import {
   computePlayerAccuracy,
@@ -1433,6 +1438,51 @@ export default function AccuracyChecksPage() {
     }
   }
 
+  // Per-analyst-check download (XML or native-schema JSON) from the expanded
+  // master group. Fetches only this check's xml_analyst (cached value if
+  // loaded, else an analyst-only fetch). xml_analyst may be XML or a JSON
+  // feed; instancesFromRaw is format-aware.
+  const [downloadingAnalyst, setDownloadingAnalyst] = useState<string | null>(
+    null
+  );
+  async function downloadAnalystCheck(
+    group: { label: string },
+    row: FixtureRow,
+    format: "xml" | "json"
+  ) {
+    setDownloadingAnalyst(`${row.check.id}:${format}`);
+    try {
+      let raw = xmlById.get(row.check.id)?.xml_analyst ?? null;
+      if (!raw) raw = await getSavedAnalystXml(row.check.id);
+      const instances = instancesFromRaw(raw);
+      if (instances.length === 0) {
+        window.alert(
+          "No analyst file is stored for this check, so there is nothing to export."
+        );
+        return;
+      }
+      const content = serializeAnalystExport(instances, format);
+      const blob = new Blob([content], {
+        type: format === "json" ? "application/json" : "application/xml",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = buildAnalystCheckFileName(
+        group.label,
+        row.analyst,
+        row.date,
+        format
+      );
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      console.error("Analyst check export failed:", e);
+      window.alert("Could not export the analyst file. Please try again.");
+    } finally {
+      setDownloadingAnalyst(null);
+    }
+  }
   // The "Saved checks" card — the full list of every saved check, sorted +
   // week-filterable, in a ~10-row scroll region. Rendered in the History tab
   // (all checks) AND, when an analyst is selected, in their detail section.
@@ -2180,6 +2230,7 @@ export default function AccuracyChecksPage() {
                                   />
                                 </th>
                               ))}
+                              <th className="py-2 pl-3" />
                             </tr>
                           </thead>
                           <tbody>
@@ -2221,6 +2272,29 @@ export default function AccuracyChecksPage() {
                                     </td>
                                   );
                                 })}
+                                <td className="whitespace-nowrap py-2 pl-3 text-right">
+                                  {(["xml", "json"] as const).map((fmt) => (
+                                    <button
+                                      key={fmt}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        downloadAnalystCheck(g, r, fmt);
+                                      }}
+                                      disabled={
+                                        downloadingAnalyst ===
+                                        `${r.check.id}:${fmt}`
+                                      }
+                                      title={`Download this analyst check as ${fmt.toUpperCase()}`}
+                                      className="ml-1 inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                                    >
+                                      <Download size={11} />
+                                      {downloadingAnalyst ===
+                                      `${r.check.id}:${fmt}`
+                                        ? "…"
+                                        : fmt.toUpperCase()}
+                                    </button>
+                                  ))}
+                                </td>
                               </tr>
                             ))}
                           </tbody>
@@ -2262,6 +2336,7 @@ export default function AccuracyChecksPage() {
                                   </td>
                                 );
                               })}
+                              <td />
                             </tr>
                           </tfoot>
                         </table>
