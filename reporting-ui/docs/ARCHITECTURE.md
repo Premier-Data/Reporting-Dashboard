@@ -268,7 +268,8 @@ analyst's XML.
   - `parseInstances(xml)` — parses `<ALL_INSTANCES><instance>` (start/end
     seconds, `<code>`, `<label><group>` Team/Player/Stat). Computes a **code
     time** (`mid`) — the moment within the lead/lag window, adjusted per stat
-    (e.g. corners `start + 5s`, goals `start + 45s`).
+    (e.g. corners `start + 5s`; goals use the window midpoint. Full list:
+    `docs/accuracy-compare-timing.md`).
   - `canonicaliseTeams(master, analyst, tolerance, fileName)` — relabels both
     files' teams to canonical **Home/Away** so mismatched club naming doesn't
     cause false "wrong team". Home/Away is taken from the **master file name**

@@ -1,3 +1,5 @@
+> **Out of date.** Written when goals still had a +45 s code-time offset. That offset was removed (goals now use the window midpoint), so the offsets quoted below no longer match the code. Current rules: `docs/accuracy-compare-timing.md`. The findings are kept as a record of the investigation.
+
 # Video-review timeline "random jumping" — findings report
 
 READ-ONLY investigation. No code was changed. No server was restarted. A throwaway

@@ -201,9 +201,11 @@ const STAT_START_OFFSETS: {
 /**
  * The "code time" for an instance — the moment the action actually
  * happened within the lead/lag window.
- *   - Stats with a fixed offset (see STAT_START_OFFSETS): start + offset,
- *     clamped so it never runs past the window end.
+ *   - Stats with a fixed offset (see STAT_START_OFFSETS): start + offset.
+ *     NOT clamped to the window end (the offset is honoured exactly).
+ *   - "shot saved": midpoint - 2s. touch / foul / claim / save: midpoint + 2s.
  *   - Everything else: the midpoint of start and end.
+ *   Full reference: docs/accuracy-compare-timing.md.
  */
 export function codeTime(stat: string, start: number, end: number): number {
   const s = normStat(stat);

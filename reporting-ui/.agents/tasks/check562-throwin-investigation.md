@@ -1,3 +1,5 @@
+> **Out of date in part.** The code described below has changed: the +7 s throw-in code-time offset and the -6 s throw-in shift in the JSON adapter were removed (throw-ins now use the window midpoint). Current rules: `docs/accuracy-compare-timing.md`. The investigation itself is kept as a record.
+
 # Check 562 — Throw-In Mismatch Investigation (READ-ONLY)
 
 ## Summary answer (read this first)
