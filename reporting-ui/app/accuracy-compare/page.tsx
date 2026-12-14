@@ -2135,6 +2135,10 @@ function AccuracyCompareInner() {
     !cardGroup ||
     statInGroup(cardGroup, i.stat, sport === "afl" ? aflClassify : undefined);
 
+  // NOTE: the card scope is view-only. Saving (saveAccuracyCheck) and the check
+  // category suggestion below intentionally stay unscoped, matching what stored
+  // checks and later re-grades (regradeAllChecks) compute, since the card is not
+  // persisted.
   // Auto-suggested check category. Computed the SAME overlap-scoped way the
   // save flow (gradeOverlapScoped) actually stores, so the pre-selected value
   // matches what gets written: scope the already-canonical sets to the overlap
@@ -3459,7 +3463,7 @@ function AccuracyCompareInner() {
                 </select>
                 {cardGroup && (
                   <span className="text-xs text-slate-500">
-                    Stats coded outside {cardGroup.label} are ignored.
+                    Stats coded outside {cardGroup.label} are ignored on this screen. Saved checks are still graded on all stats.
                   </span>
                 )}
               </div>

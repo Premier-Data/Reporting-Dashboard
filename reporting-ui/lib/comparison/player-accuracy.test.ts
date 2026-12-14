@@ -9,6 +9,7 @@ import {
   type Instance,
   type ComparisonRow,
   type MatchStatus,
+  compareInstances,
 } from "./xml-compare";
 
 // --- Minimal fixtures -------------------------------------------------------
@@ -169,12 +170,34 @@ describe("statInGroup", () => {
     expect(statInGroup(FOOTBALL_GROUPS.offensive, "Tackle")).toBe(false);
   });
 
-  it("scoping to a card drops outside-card extras that would give 0%", () => {
-    const rows = [row(null, inst("Tackle"), "extra")];
-    expect(buildGroup(FOOTBALL_GROUPS.offensive, rows).pct).toBeNull();
-    const scoped = rows.filter(
-      (r) => r.analyst && statInGroup(FOOTBALL_GROUPS.offensive, r.analyst.stat)
+  it("scoping a real comparison to a card drops outside-card extras and leaves the card unchanged", () => {
+    const master = [inst("Interception", { mid: 10, start: 10, end: 10 })];
+    const analyst = [
+      inst("Interception", { mid: 10, start: 10, end: 10 }),
+      inst("Shot", { mid: 500, start: 500, end: 500 }), // not in defensive card
+    ];
+    const inCard = (i: Instance) =>
+      statInGroup(FOOTBALL_GROUPS.defensive, i.stat);
+
+    const all = computePlayerAccuracy(
+      compareInstances(master, analyst, 3).rows
     );
-    expect(scoped).toHaveLength(0);
+    const scoped = computePlayerAccuracy(
+      compareInstances(master.filter(inCard), analyst.filter(inCard), 3).rows
+    );
+    // Unscoped: the stray Shot is an offensive extra (master 0).
+    expect(all.offensive.master).toBe(0);
+    expect(all.offensive.extra).toBe(1);
+    // Scoped to defensive: the stray Shot is ignored entirely.
+    expect(scoped.offensive.extra).toBe(0);
+    // The selected card itself is identical either way.
+    expect(scoped.defensive.pct).toBe(1);
+    expect(scoped.defensive).toEqual(all.defensive);
+    // No card selected (predicate always true) reproduces the unscoped result.
+    const none = computePlayerAccuracy(
+      compareInstances(master.filter(() => true), analyst.filter(() => true), 3)
+        .rows
+    );
+    expect(none).toEqual(all);
   });
 });
