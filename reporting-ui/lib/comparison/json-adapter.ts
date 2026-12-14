@@ -49,6 +49,12 @@ export type JsonEvent = {
   quarter?: number;
   /** The actual moment of the action, in the feed's own time unit/base. */
   relativeTime: number;
+  /**
+   * Optional end of the coding window, same unit/base as relativeTime. Written only by this app's
+   * "Download JSON" (instancesToNativeStatEvents) so an XML round-trips with its window. Native feeds
+   * never carry it; absent means end = start.
+   */
+  endRelativeTime?: number;
   /** Stat category code, e.g. "Carry". */
   statTypeCode?: string;
   /** Human stat name, e.g. "Carry". Mapped to a canonical stat label. */
@@ -214,6 +220,22 @@ function eventTime(ev: JsonEvent, opts: JsonAdapterOptions): number {
 }
 
 /**
+ * End of the coding window in whole-match seconds, from the optional endRelativeTime (same unit and
+ * quarter offset as relativeTime). Null when absent, not finite or before `start`.
+ */
+function eventEndTime(ev: JsonEvent, opts: JsonAdapterOptions, start: number): number | null {
+  const raw = ev.endRelativeTime;
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return null;
+  const inSeconds = opts.timeUnit === "milliseconds" ? raw / 1000 : raw;
+  const offset =
+    ev.quarter != null && opts.quarterOffsets
+      ? opts.quarterOffsets[ev.quarter] ?? 0
+      : 0;
+  const end = inSeconds + offset;
+  return end >= start ? end : null;
+}
+
+/**
  * Convert JSON events into the `Instance[]` shape consumed by
  * `compareInstances`. Events with a non-finite `relativeTime` are skipped
  * (mirrors the XML parser dropping instances with NaN start). Instances are
@@ -276,7 +298,9 @@ export function jsonEventsToInstances(
     // same way the XML side does so both align (offsets applied identically).
     // When timeSemantics is "code-time", relativeTime IS already the code time
     // (some feeds provide the true moment), so use it directly as mid.
-    const end = adjustedStart;
+    // A "Download JSON" from this app carries endRelativeTime, which restores the XML window so the
+    // code time equals the XML's. Native feeds have no end: end == start, as before.
+    const end = eventEndTime(ev, opts, adjustedStart) ?? adjustedStart;
     const mid =
       opts.timeSemantics === "code-time"
         ? adjustedStart
@@ -375,12 +399,12 @@ const STAT_CODE_MAP: Record<string, { stat: string; category: string }> = {
   // The S3 feed emits the code "Intercept" (singular); alias it so native
   // exports round-trip back to the same canonical label.
   intercept: { stat: "Intercepts", category: "General Play" },
-  aerialwin: { stat: "Aerial Wins", category: "General Play" },
-  aerialloss: { stat: "Aerial Losses", category: "General Play" },
+  aerialwin: { stat: "Aerial Wins", category: "Other" },
+  aerialloss: { stat: "Aerial Losses", category: "Other" },
   // Match the XML master's exact labels ("Ground Duels Won/Lost") so JSON and
   // XML masters pair.
-  groundduelwin: { stat: "Ground Duels Won", category: "General Play" },
-  groundduelloss: { stat: "Ground Duels Lost", category: "General Play" },
+  groundduelwin: { stat: "Ground Duels Won", category: "Other" },
+  groundduelloss: { stat: "Ground Duels Lost", category: "Other" },
   foul: { stat: "Fouls", category: "General Play" },
   fouldrawn: { stat: "Fouls Drawn", category: "General Play" },
   offside: { stat: "Offsides", category: "General Play" },
@@ -508,6 +532,7 @@ export function homeAwayFromTeamUid(
 // RECOVERABLE vs LOST (the compare engine's `Instance` is lossy):
 //   - uid           <- inst.id
 //   - relativeTime  <- inst.start (whole-match seconds)
+//   - endRelativeTime <- inst.end (additive; lets a re-import rebuild the XML window)
 //   - statTypeCode  <- reverse lookup from inst.stat (CANONICAL_TO_NATIVE)
 //   - statTypeName  <- native coarse name from the same table
 //   - playerName    <- inst.playerRaw
@@ -534,6 +559,8 @@ export type NativeStatEvent = {
   uid: number | string;
   quarter: number;
   relativeTime: number;
+  /** Window end (inst.end). Additive: native TeamTrack events never have it. */
+  endRelativeTime: number;
   statTypeCode: string;
   statTypeName: string;
   playerName: string;
@@ -637,6 +664,7 @@ export function instancesToNativeStatEvents(
       // for events without a period.
       quarter: 0,
       relativeTime: inst.start,
+      endRelativeTime: inst.end,
       statTypeCode: native?.statTypeCode ?? "",
       statTypeName: native?.statTypeName ?? inst.stat,
       playerName: inst.playerRaw ?? "",
