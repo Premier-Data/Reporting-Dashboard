@@ -2002,6 +2002,10 @@ function AccuracyCompareInner() {
         );
       }
 
+      // Restore the card the check was saved with (null on older checks = all
+      // stats). An unknown key falls back to "all" in the selector.
+      setCardFilter(check.accuracy_card ?? "all");
+
       // Enable disputes for this saved check.
       setLoadedCheckId(check.id);
       setCheckAnalystName(check.analyst_name);
@@ -2134,11 +2138,19 @@ function AccuracyCompareInner() {
   const inCard = (i: Instance) =>
     !cardGroup ||
     statInGroup(cardGroup, i.stat, sport === "afl" ? aflClassify : undefined);
+  // A card with no stats in either file has nothing to grade (the grader returns
+  // no data for it), so Save is blocked rather than storing an empty check.
+  const cardHasNoData =
+    !!cardGroup &&
+    !!canonical &&
+    !canonical.master.some(inCard) &&
+    !canonical.analyst.some(inCard);
+  const cardNoDataMsg = `Neither file has any ${cardGroup?.label} stats; choose another card or All stats.`;
 
-  // NOTE: the card scope is view-only. Saving (saveAccuracyCheck) and the check
-  // category suggestion below intentionally stay unscoped, matching what stored
-  // checks and later re-grades (regradeAllChecks) compute, since the card is not
-  // persisted.
+  // The card scope is persisted with the check (accuracy_card) and applied by the
+  // shared grader (gradeOverlapScoped) on save, update and every regrade, so the
+  // stored result matches this screen. The category suggestion below is scoped
+  // the same way.
   // Auto-suggested check category. Computed the SAME overlap-scoped way the
   // save flow (gradeOverlapScoped) actually stores, so the pre-selected value
   // matches what gets written: scope the already-canonical sets to the overlap
@@ -2152,25 +2164,17 @@ function AccuracyCompareInner() {
       tolerance,
       master?.name
     );
-    const cmp = compareInstances(
-      scoped.master,
-      scoped.analyst,
-      tolerance,
-      master?.name
-    );
-    const pa = computePlayerAccuracyByScope(
-      scoped.master,
-      scoped.analyst,
-      tolerance,
-      master?.name
-    );
+    const sm = scoped.master.filter(inCard);
+    const sa = scoped.analyst.filter(inCard);
+    const cmp = compareInstances(sm, sa, tolerance, master?.name);
+    const pa = computePlayerAccuracyByScope(sm, sa, tolerance, master?.name);
     return suggestCheckCategory({
       masterTotal: cmp.summary.masterTotal,
       analystTotal: cmp.summary.analystTotal,
       playerAccuracy: pa.both,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canonical, tolerance, master?.name]);
+  }, [canonical, tolerance, master?.name, cardFilter, sport]);
 
   // Pre-select the suggestion until the user picks their own category
   // (mirrors the labelEdited pattern for the match label).
@@ -2701,6 +2705,10 @@ function AccuracyCompareInner() {
 
   async function handleSaveCheck() {
     if (!result) return;
+    if (cardHasNoData) {
+      setSaveMsg(cardNoDataMsg);
+      return;
+    }
 
     if (!gradedAnalyst) {
       setSaveMsg("Select the analyst being graded first.");
@@ -2750,6 +2758,8 @@ function AccuracyCompareInner() {
         sport,
         // Store the chosen category (pre-filled from the auto-suggestion).
         category: checkCategory,
+        // Store the accuracy card so the check is always graded on it.
+        accuracyCard: cardGroup ? cardFilter : null,
       });
 
       let siblingMsg = "";
@@ -2790,6 +2800,10 @@ function AccuracyCompareInner() {
   // available when a check was opened from history (loadedCheckId set).
   async function handleUpdateCheck() {
     if (!result || loadedCheckId == null) return;
+    if (cardHasNoData) {
+      setSaveMsg(cardNoDataMsg);
+      return;
+    }
     if (!gradedAnalyst) {
       setSaveMsg("Select the analyst being graded first.");
       return;
@@ -2829,6 +2843,7 @@ function AccuracyCompareInner() {
         tolerance,
         videoUrl: videoUrl || null,
         sport,
+        accuracyCard: cardGroup ? cardFilter : null,
       };
       if (applyToSiblings) {
         const res = await updateCheckAndPropagateMaster(updateInput);
@@ -3463,7 +3478,7 @@ function AccuracyCompareInner() {
                 </select>
                 {cardGroup && (
                   <span className="text-xs text-slate-500">
-                    Stats coded outside {cardGroup.label} are ignored on this screen. Saved checks are still graded on all stats.
+                    Stats coded outside {cardGroup.label} are ignored, and the card is saved with the check so it is always graded on it.
                   </span>
                 )}
               </div>

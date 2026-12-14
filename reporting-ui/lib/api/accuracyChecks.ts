@@ -12,6 +12,10 @@ import type {
 } from "@/lib/comparison/xml-compare";
 import { scopeToOverlapPaired } from "@/lib/comparison/overlap-window";
 import {
+    accuracyCardGroup,
+    filterToAccuracyCard,
+} from "@/lib/comparison/accuracy-card";
+import {
     jsonEventsToInstances,
     playerNumberMapFromReport,
 } from "@/lib/comparison/json-adapter";
@@ -152,6 +156,11 @@ export interface AccuracyCheck {
     // re-opens with the right player-stats table.
     sport: string | null;
 
+    // Accuracy card key (e.g. "passing") the check is scoped to: stats outside
+    // it are ignored when grading. Null on checks saved before this column
+    // existed (and when no card was chosen) = graded on all stats.
+    accuracy_card: string | null;
+
     // How the check is classified for filtering (full game / specific stats /
     // golden accuracy). Null on legacy rows saved before this column existed.
     category: CheckCategory | null;
@@ -179,6 +188,7 @@ export interface SaveAccuracyCheckInput {
     xmlAnalyst?: string | null;
     videoUrl?: string | null;
     sport?: string | null;
+    accuracyCard?: string | null;
     matchLabel?: string | null;
     fileNameMaster?: string | null;
     fileNameAnalyst?: string | null;
@@ -218,7 +228,11 @@ export function gradeOverlapScoped(
     // the AFL golden computer (StoredAflPlayerAccuracy); any other value —
     // 'football', null, or an unknown string — keeps the football computer, the
     // safe default so legacy/untagged rows keep their existing football shape.
-    sport: string | null | undefined
+    sport: string | null | undefined,
+    // Accuracy card key (a FOOTBALL_GROUPS/AFL_GROUPS key) this check is scoped
+    // to. Stats outside the card are dropped from BOTH sides before grading so
+    // stray coded stats can't affect the overall %. Null/unknown = all stats.
+    accuracyCard?: string | null
 ): {
     result: ComparisonResult;
     playerAccuracy: StoredPlayerAccuracy | StoredAflPlayerAccuracy;
@@ -241,21 +255,20 @@ export function gradeOverlapScoped(
     //    the labels are the full-set labels, matching the live view. The
     //    summary/byCategory/byTeam result is identical for both sports; only
     //    the player_accuracy computer differs, routed by sport.
-    const result = compareInstances(scoped.master, scoped.analyst, tol, name);
+    //    The card scope is applied AFTER the overlap scoping, the same order as
+    //    the compare page, so the window is still the analyst's full coded range.
+    const gm = filterToAccuracyCard(scoped.master, sport, accuracyCard);
+    const ga = filterToAccuracyCard(scoped.analyst, sport, accuracyCard);
+    // A card with no stats in either file has nothing to grade: ungradeable
+    // (no data), not 0%.
+    if (accuracyCardGroup(sport, accuracyCard) && gm.length === 0 && ga.length === 0) {
+        return null;
+    }
+    const result = compareInstances(gm, ga, tol, name);
     const playerAccuracy =
         sport === "afl"
-            ? computeAflPlayerAccuracyByScope(
-                  scoped.master,
-                  scoped.analyst,
-                  tol,
-                  name
-              )
-            : computePlayerAccuracyByScope(
-        scoped.master,
-        scoped.analyst,
-        tol,
-        name
-    );
+            ? computeAflPlayerAccuracyByScope(gm, ga, tol, name)
+            : computePlayerAccuracyByScope(gm, ga, tol, name);
     return { result, playerAccuracy };
 }
 
@@ -301,7 +314,8 @@ export async function saveAccuracyCheck(
         input.xmlAnalyst,
         input.tolerance,
         input.fileNameMaster,
-        input.sport
+        input.sport,
+        input.accuracyCard
     );
     if (!graded) {
         // Ungradeable (unparsable / empty master). Do NOT fall back to the
@@ -341,6 +355,7 @@ export async function saveAccuracyCheck(
         xml_analyst: input.xmlAnalyst ?? null,
         video_url: input.videoUrl?.trim() || null,
         sport: input.sport ?? null,
+        accuracy_card: input.accuracyCard ?? null,
         category: input.category ?? null,
 
         // Overlap-scoped Player Accuracy (all scopes) from the same grade, so
@@ -409,6 +424,7 @@ export interface UpdateAccuracyCheckInput {
     xmlAnalyst?: string | null;
     videoUrl?: string | null;
     sport?: string | null;
+    accuracyCard?: string | null;
 }
 
 /**
@@ -434,7 +450,8 @@ export async function updateAccuracyCheck(
         input.xmlAnalyst,
         input.tolerance,
         input.fileNameMaster,
-        input.sport
+        input.sport,
+        input.accuracyCard
     );
     // Defensive: if a FUTURE caller omits xmlAnalyst entirely (partial update),
     // recover the analyst side from the stored row so we never blank a
@@ -443,7 +460,7 @@ export async function updateAccuracyCheck(
     if (!graded && input.xmlAnalyst === undefined) {
         const { data: cur } = await supabase
             .from("accuracy_checks")
-            .select("xml_analyst, file_name_master, tolerance, sport")
+            .select("xml_analyst, file_name_master, tolerance, sport, accuracy_card")
             .eq("id", input.id)
             .single();
         if (cur) {
@@ -452,6 +469,7 @@ export async function updateAccuracyCheck(
                 file_name_master: string | null;
                 tolerance: number | null;
                 sport: string | null;
+                accuracy_card: string | null;
             };
             graded = gradeOverlapScoped(
                 input.xmlMaster,
@@ -460,7 +478,10 @@ export async function updateAccuracyCheck(
                 input.fileNameMaster ?? c.file_name_master,
                 // An explicitly provided input.sport wins; otherwise fall back
                 // to the stored sport so a partial update keeps the right shape.
-                input.sport !== undefined ? input.sport : c.sport
+                input.sport !== undefined ? input.sport : c.sport,
+                input.accuracyCard !== undefined
+                    ? input.accuracyCard
+                    : c.accuracy_card
             );
         }
     }
@@ -509,6 +530,8 @@ export async function updateAccuracyCheck(
     if (input.videoUrl !== undefined)
         row.video_url = input.videoUrl?.trim() || null;
     if (input.sport !== undefined) row.sport = input.sport ?? null;
+    if (input.accuracyCard !== undefined)
+        row.accuracy_card = input.accuracyCard ?? null;
 
     const { data, error } = await supabase
         .from("accuracy_checks")
@@ -577,7 +600,7 @@ export async function propagateMasterCorrection(
             // One row at a time: the xml blobs are large.
             const { data: cur, error: curErr } = await supabase
                 .from("accuracy_checks")
-                .select("id, analyst_name, tolerance, xml_analyst, file_name_master, sport")
+                .select("id, analyst_name, tolerance, xml_analyst, file_name_master, sport, accuracy_card")
                 .eq("id", id)
                 .single();
             if (curErr || !cur) {
@@ -591,6 +614,7 @@ export async function propagateMasterCorrection(
                 xml_analyst: string | null;
                 file_name_master: string | null;
                 sport: string | null;
+                accuracy_card: string | null;
             };
 
             // Re-grade OVERLAP-SCOPED with the current grader, JSON-aware.
@@ -599,7 +623,8 @@ export async function propagateMasterCorrection(
                 row.xml_analyst,
                 row.tolerance,
                 fileNameMaster,
-                row.sport
+                row.sport,
+                row.accuracy_card
             );
             if (!graded) {
                 console.warn(`propagateMasterCorrection: check ${id} ungradeable; left unchanged.`);
@@ -1038,7 +1063,7 @@ export async function mergeMasters(
     const destGroupIds = await resolveActiveGroupIds(destName);
     const { data: rows, error: loadErr } = await supabase
         .from("accuracy_checks")
-        .select("id, analyst_name, tolerance, xml_analyst, file_name_master, sport")
+        .select("id, analyst_name, tolerance, xml_analyst, file_name_master, sport, accuracy_card")
         .in("id", destGroupIds)
         .is("deleted_at", null);
     if (loadErr) {
@@ -1057,6 +1082,7 @@ export async function mergeMasters(
         xml_analyst: string | null;
         file_name_master: string | null;
         sport: string | null;
+        accuracy_card: string | null;
     }[]) {
         // SAME overlap-scoped grader as save/update/propagate/backfill.
         const graded = gradeOverlapScoped(
@@ -1064,7 +1090,8 @@ export async function mergeMasters(
             row.xml_analyst,
             row.tolerance,
             destName,
-            row.sport
+            row.sport,
+            row.accuracy_card
         );
         if (!graded) {
             // Ungradeable row: write the null-accuracy marker and continue,
@@ -1238,7 +1265,7 @@ export async function diagnoseMasterConsistency(
         // One row at a time — xml blobs are large.
         const { data: xmlRow, error: xmlErr } = await supabase
             .from("accuracy_checks")
-            .select("xml_master, xml_analyst, tolerance, sport, file_name_master")
+            .select("xml_master, xml_analyst, tolerance, sport, file_name_master, accuracy_card")
             .eq("id", row.id)
             .single();
 
@@ -1253,6 +1280,7 @@ export async function diagnoseMasterConsistency(
                 tolerance: number | null;
                 sport: string | null;
                 file_name_master: string | null;
+                accuracy_card: string | null;
             };
             if (r.xml_master) {
                 try {
@@ -1272,7 +1300,8 @@ export async function diagnoseMasterConsistency(
                             r.xml_analyst,
                             r.tolerance,
                             r.file_name_master,
-                            r.sport
+                            r.sport,
+                            r.accuracy_card
                         )?.result.summary.masterTotal ?? null;
                 } catch {
                     graded = null;
@@ -1432,7 +1461,7 @@ async function regradeCheckById(
 ): Promise<{ status: "updated" } | { status: "skipped"; reason: string }> {
     const { data, error } = await supabase
         .from("accuracy_checks")
-        .select("xml_master, xml_analyst, tolerance, file_name_master, sport")
+        .select("xml_master, xml_analyst, tolerance, file_name_master, sport, accuracy_card")
         .eq("id", id)
         .single();
     if (error || !data) {
@@ -1445,6 +1474,7 @@ async function regradeCheckById(
         tolerance: number | null;
         file_name_master: string | null;
         sport: string | null;
+        accuracy_card: string | null;
     };
     if (!isSafeMasterWrite(r.xml_master, instancesFromRaw(r.xml_master).length)) {
         return {
@@ -1457,7 +1487,8 @@ async function regradeCheckById(
         r.xml_analyst,
         r.tolerance,
         r.file_name_master,
-        r.sport
+        r.sport,
+        r.accuracy_card
     );
     if (!graded) {
         return { status: "skipped", reason: "could not be graded, left unchanged" };
@@ -1727,7 +1758,7 @@ const ACCURACY_CHECK_META_COLUMNS =
     "id, created_at, analyst_name, master_analyst_name, match_label, " +
     "file_name_master, file_name_analyst, tolerance, accuracy, master_total, " +
     "analyst_total, exact, wrong_stat, wrong_player, wrong_team, missed, extra, " +
-    "avg_time_drift, category_breakdown, team_breakdown, video_url, sport, " +
+    "avg_time_drift, category_breakdown, team_breakdown, video_url, sport, accuracy_card, " +
     "category, player_accuracy, deleted_at, deleted_by";
 
 /**
@@ -1842,7 +1873,7 @@ export async function backfillPlayerAccuracy(
     // every check; otherwise only those missing player_accuracy.
     const listQuery = supabase
         .from("accuracy_checks")
-        .select("id, tolerance, file_name_master, sport")
+        .select("id, tolerance, file_name_master, sport, accuracy_card")
         .is("deleted_at", null);
     const { data, error } = force
         ? await listQuery
@@ -1858,6 +1889,7 @@ export async function backfillPlayerAccuracy(
         tolerance: number | null;
         file_name_master: string | null;
         sport: string | null;
+        accuracy_card: string | null;
     }[];
     let updated = 0;
     let skipped = 0;
@@ -1887,7 +1919,8 @@ export async function backfillPlayerAccuracy(
             (xmlRow as AccuracyCheckXml).xml_analyst,
             row.tolerance,
             row.file_name_master,
-            row.sport
+            row.sport,
+            row.accuracy_card
         );
         if (!graded) {
             skipped += 1; // null grade -> leave row untouched, never partial-write
@@ -2014,11 +2047,12 @@ export async function regradeAllChecks(opts: {
         tolerance: number | null;
         file_name_master: string | null;
         sport: string | null;
+        accuracy_card: string | null;
     };
 
     // Pass 1: ids + OLD grade values (no XML), paged by id.
     const rows: OldRow[] = [];
-    const cols = `id, tolerance, file_name_master, sport, ${GRADE_COLUMNS.join(", ")}`;
+    const cols = `id, tolerance, file_name_master, sport, accuracy_card, ${GRADE_COLUMNS.join(", ")}`;
     let cursor = afterId;
     for (;;) {
         const { data, error } = await supabase
@@ -2078,7 +2112,8 @@ export async function regradeAllChecks(opts: {
             x.xml_analyst,
             old.tolerance,
             old.file_name_master,
-            old.sport
+            old.sport,
+            old.accuracy_card
         );
         if (!graded) {
             skipped += 1;

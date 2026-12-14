@@ -140,7 +140,8 @@ export async function loadTrainingHistory(
               blob.xml_analyst,
               m.tolerance,
               m.file_name_master,
-              m.sport
+              m.sport,
+              m.accuracy_card
             );
             rows = graded ? graded.result.rows : null;
           } catch (err) {
