@@ -3,6 +3,7 @@ import {
   buildGroup,
   computePlayerAccuracy,
   FOOTBALL_GROUPS,
+  statInGroup,
 } from "./player-accuracy";
 import {
   type Instance,
@@ -159,5 +160,21 @@ describe("football player accuracy — extras lower the score", () => {
     expect(g.exact).toBe(1); // loose pass rule still credited the master row
     expect(g.extra).toBe(1); // the analyst-only pass
     expect(g.pct).toBeCloseTo(1 / 2, 10); // 1 / (1 + 1)
+  });
+});
+
+describe("statInGroup", () => {
+  it("matches only stats belonging to the card", () => {
+    expect(statInGroup(FOOTBALL_GROUPS.offensive, " Goal ")).toBe(true);
+    expect(statInGroup(FOOTBALL_GROUPS.offensive, "Tackle")).toBe(false);
+  });
+
+  it("scoping to a card drops outside-card extras that would give 0%", () => {
+    const rows = [row(null, inst("Tackle"), "extra")];
+    expect(buildGroup(FOOTBALL_GROUPS.offensive, rows).pct).toBeNull();
+    const scoped = rows.filter(
+      (r) => r.analyst && statInGroup(FOOTBALL_GROUPS.offensive, r.analyst.stat)
+    );
+    expect(scoped).toHaveLength(0);
   });
 });

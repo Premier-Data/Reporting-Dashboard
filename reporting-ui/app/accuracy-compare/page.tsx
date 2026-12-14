@@ -116,9 +116,15 @@ import {
   computePlayerAccuracyByScope,
   buildGroup,
   FOOTBALL_GROUPS,
+  statInGroup,
   type AccuracyGroup,
+  type AccuracyGroupDef,
 } from "@/lib/comparison/player-accuracy";
-import { computeAflPlayerAccuracy } from "@/lib/comparison/afl-player-accuracy";
+import {
+  computeAflPlayerAccuracy,
+  aflClassify,
+  AFL_GROUPS,
+} from "@/lib/comparison/afl-player-accuracy";
 import {
   resolveLoadedCategory,
   suggestCheckCategory,
@@ -1006,6 +1012,10 @@ function AccuracyCompareInner() {
   const [teamFilter, setTeamFilter] = useState<string | "all">("all");
   const [categoryFilter, setCategoryFilter] = useState<string | "all">("all");
   const [statFilter, setStatFilter] = useState<string | "all">("all");
+  // Accuracy card scope (per comparison, not persisted): "all" keeps every
+  // coded stat; otherwise only stats belonging to that card's group are
+  // compared, so stats coded outside the card cannot pair with or add extras.
+  const [cardFilter, setCardFilter] = useState<string | "all">("all");
 
   const [rangeMode, setRangeMode] = useState<"auto" | "full" | "manual">(
     "auto"
@@ -2114,6 +2124,16 @@ function AccuracyCompareInner() {
   const inRange = (i: Instance) =>
     (i.mid >= effectiveRange.start && i.mid <= effectiveRange.end) ||
     (overlapEdge?.has(i) ?? false);
+  // Accuracy cards the user can scope the comparison to (sport-specific).
+  const cardOptions: { key: string; def: AccuracyGroupDef }[] = Object.entries(
+    sport === "afl" ? AFL_GROUPS : FOOTBALL_GROUPS
+  ).map(([key, def]) => ({ key, def }));
+  const cardGroup = cardOptions.find((c) => c.key === cardFilter)?.def ?? null;
+  // True when the instance's stat belongs to the selected card (always true
+  // with no card selected, so default behaviour is unchanged).
+  const inCard = (i: Instance) =>
+    !cardGroup ||
+    statInGroup(cardGroup, i.stat, sport === "afl" ? aflClassify : undefined);
 
   // Auto-suggested check category. Computed the SAME overlap-scoped way the
   // save flow (gradeOverlapScoped) actually stores, so the pre-selected value
@@ -2169,8 +2189,8 @@ function AccuracyCompareInner() {
 
   const result = useMemo(() => {
     if (!canonical) return null;
-    const m = canonical.master.filter(inRange);
-    const a = canonical.analyst.filter(inRange);
+    const m = canonical.master.filter((i) => inRange(i) && inCard(i));
+    const a = canonical.analyst.filter((i) => inRange(i) && inCard(i));
     // Pass the master file name so the (second) canonicalisation inside
     // compareInstances assigns Home/Away the SAME way as `canonical` did.
     // Without it, the heuristic can flip teams on the filtered subset, and
@@ -2179,7 +2199,7 @@ function AccuracyCompareInner() {
     // player-table cell matches no rows and the review timeline shows empty.
     return compareInstances(m, a, tolerance, master?.name);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canonical, tolerance, effectiveRange, master?.name]);
+  }, [canonical, tolerance, effectiveRange, master?.name, cardFilter, sport]);
 
   const scopedResult = useMemo(() => {
     if (!canonical) return null;
@@ -2188,14 +2208,14 @@ function AccuracyCompareInner() {
     const matchCat = (i: Instance) =>
       categoryFilter === "all" || i.category === categoryFilter;
     const m = canonical.master.filter(
-      (i) => inRange(i) && matchTeam(i) && matchCat(i)
+      (i) => inRange(i) && inCard(i) && matchTeam(i) && matchCat(i)
     );
     const a = canonical.analyst.filter(
-      (i) => inRange(i) && matchTeam(i) && matchCat(i)
+      (i) => inRange(i) && inCard(i) && matchTeam(i) && matchCat(i)
     );
     return compareInstances(m, a, tolerance);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canonical, tolerance, effectiveRange, teamFilter, categoryFilter]);
+  }, [canonical, tolerance, effectiveRange, teamFilter, categoryFilter, cardFilter, sport]);
 
   const insights = useMemo(
     () => (scopedResult ? generateInsights(scopedResult) : []),
@@ -2422,7 +2442,7 @@ function AccuracyCompareInner() {
   const playerAccuracy = useMemo(() => {
     if (!canonical || sport !== "football") return null;
     const inScope = (i: Instance) =>
-      inRange(i) && (teamFilter === "all" || i.team === teamFilter);
+      inRange(i) && inCard(i) && (teamFilter === "all" || i.team === teamFilter);
     // Exact-match player accuracy: compare the scoped instances, then group.
     const cmp = compareInstances(
       canonical.master.filter(inScope),
@@ -2431,7 +2451,7 @@ function AccuracyCompareInner() {
     );
     return computePlayerAccuracy(cmp.rows);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canonical, sport, tolerance, effectiveRange, teamFilter]);
+  }, [canonical, sport, tolerance, effectiveRange, teamFilter, cardFilter]);
 
   // Golden Player Accuracy cards (AFL): the AFL counterpart of `playerAccuracy`.
   // Same scoped instances + IDENTICAL inScope predicate + the same
@@ -2441,7 +2461,7 @@ function AccuracyCompareInner() {
   const aflPlayerAccuracy = useMemo(() => {
     if (!canonical || sport !== "afl") return null;
     const inScope = (i: Instance) =>
-      inRange(i) && (teamFilter === "all" || i.team === teamFilter);
+      inRange(i) && inCard(i) && (teamFilter === "all" || i.team === teamFilter);
     const cmp = compareInstances(
       canonical.master.filter(inScope),
       canonical.analyst.filter(inScope),
@@ -2449,7 +2469,7 @@ function AccuracyCompareInner() {
     );
     return computeAflPlayerAccuracy(cmp.rows);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canonical, sport, tolerance, effectiveRange, teamFilter]);
+  }, [canonical, sport, tolerance, effectiveRange, teamFilter, cardFilter]);
 
   // Player category VOLUME tally (football): below the Golden cards, a pure
   // per-player, per-category reconciliation of analyst vs master COUNTS
@@ -2460,13 +2480,13 @@ function AccuracyCompareInner() {
   const playerCategoryTally = useMemo(() => {
     if (!canonical || sport !== "football") return null;
     const inScope = (i: Instance) =>
-      inRange(i) && (teamFilter === "all" || i.team === teamFilter);
+      inRange(i) && inCard(i) && (teamFilter === "all" || i.team === teamFilter);
     return computePlayerCategoryTally(
       canonical.master.filter(inScope),
       canonical.analyst.filter(inScope)
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canonical, sport, tolerance, effectiveRange, teamFilter]);
+  }, [canonical, sport, tolerance, effectiveRange, teamFilter, cardFilter]);
 
   // Golden passing accuracy for the category-volume table's Passing column.
   // Uses the SAME scoped instances + IDENTICAL inScope predicate + the SAME
@@ -2479,7 +2499,7 @@ function AccuracyCompareInner() {
   const playerPassing = useMemo(() => {
     if (!canonical || sport !== "football") return null;
     const inScope = (i: Instance) =>
-      inRange(i) && (teamFilter === "all" || i.team === teamFilter);
+      inRange(i) && inCard(i) && (teamFilter === "all" || i.team === teamFilter);
     const cmp = compareInstances(
       canonical.master.filter(inScope),
       canonical.analyst.filter(inScope),
@@ -2508,7 +2528,7 @@ function AccuracyCompareInner() {
     }
     return { team, byKey };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canonical, sport, tolerance, effectiveRange, teamFilter]);
+  }, [canonical, sport, tolerance, effectiveRange, teamFilter, cardFilter]);
 
   const scopedStatBreakdown = useMemo(() => {
     const map = new Map<string, { total: number; exact: number }>();
@@ -2933,7 +2953,10 @@ function AccuracyCompareInner() {
           {(Object.values(SPORT_CONFIGS) as SportConfig[]).map((sc) => (
             <button
               key={sc.id}
-              onClick={() => setSport(sc.id)}
+              onClick={() => {
+                setSport(sc.id);
+                setCardFilter("all");
+              }}
               className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
                 sport === sc.id
                   ? "bg-slate-900 text-white"
@@ -3416,6 +3439,31 @@ function AccuracyCompareInner() {
               </div>
             )}
 
+            {/* Accuracy card scope: only compare stats in the chosen card */}
+            {(sport === "afl" || sport === "football") && (
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Accuracy card
+                </span>
+                <select
+                  value={cardGroup ? cardFilter : "all"}
+                  onChange={(e) => setCardFilter(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700"
+                >
+                  <option value="all">All stats</option>
+                  {cardOptions.map((c) => (
+                    <option key={c.key} value={c.key}>
+                      {c.def.label} only
+                    </option>
+                  ))}
+                </select>
+                {cardGroup && (
+                  <span className="text-xs text-slate-500">
+                    Stats coded outside {cardGroup.label} are ignored.
+                  </span>
+                )}
+              </div>
+            )}
             {/* Active-filter chips */}
             {(statFilter !== "all" ||
               categoryFilter !== "all" ||

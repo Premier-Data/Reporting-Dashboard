@@ -328,6 +328,15 @@ function partKeyForStat(
   return null;
 }
 
+// True when a stat label belongs to one of the group's parts. Used to scope a
+// comparison to a single accuracy card (stats outside it are ignored).
+export function statInGroup(
+  group: AccuracyGroupDef,
+  stat: string,
+  classify: StatClassifier = footballClassifier
+): boolean {
+  return partKeyForStat(group, stat.trim().toLowerCase(), classify) !== null;
+}
 // Part keys that use the LOOSER "any pass by the same player counts" rule
 // (Passing group). A master pass counts as exact when the paired analyst
 // instance is also a pass by the same player — regardless of the exact pass
