@@ -47,6 +47,8 @@ function signature(m: AccuracyCheckMeta): string {
     m.wrong_team,
     m.avg_time_drift,
     m.tolerance,
+    // Full card set (comma-joined keys): a different selection regrades.
+    m.accuracy_card,
   ].join("|");
 }
 

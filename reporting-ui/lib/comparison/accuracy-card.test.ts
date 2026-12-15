@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   accuracyCardGroup,
+  accuracyCardGroups,
+  encodeAccuracyCardKeys,
+  parseAccuracyCardKeys,
   filterToAccuracyCard,
 } from "./accuracy-card";
 import { statInGroup, FOOTBALL_GROUPS } from "./player-accuracy";
@@ -80,5 +83,53 @@ describe("accuracyCardGroup / filterToAccuracyCard", () => {
     const a = filterToAccuracyCard([inst("Shot", 1)], "football", "goalkeeper");
     expect(m).toEqual([]);
     expect(a).toEqual([]);
+  });
+});
+
+describe("multiple accuracy cards (union)", () => {
+  it("encodes sorted/deduped keys; one key is stored exactly as before", () => {
+    expect(encodeAccuracyCardKeys([])).toBeNull();
+    expect(encodeAccuracyCardKeys(["defensive"])).toBe("defensive");
+    expect(encodeAccuracyCardKeys(["passing", "defensive", "passing"])).toBe(
+      "defensive,passing"
+    );
+    expect(parseAccuracyCardKeys(null)).toEqual([]);
+    expect(parseAccuracyCardKeys("defensive")).toEqual(["defensive"]);
+    expect(parseAccuracyCardKeys("defensive,passing")).toEqual([
+      "defensive",
+      "passing",
+    ]);
+  });
+  it("football: keeps stats in any selected card, drops the rest", () => {
+    const list = [inst("Interception", 1), inst("Shot", 2), inst("Pass", 3)];
+    const stats = (k: string) =>
+      filterToAccuracyCard(list, "football", k).map((i) => i.stat);
+    const dOnly = stats("defensive");
+    expect(dOnly).toEqual(["Interception"]);
+    const both = stats("defensive,offensive");
+    expect(both).toContain("Interception");
+    expect(both).toContain("Shot");
+    expect(both).not.toContain("Pass");
+    expect(both.length).toBe(
+      dOnly.length + stats("offensive").length
+    );
+  });
+  it("AFL: union of scoring and defence, ignoring other stats", () => {
+    const list = [inst("Goal", 1), inst("Pressure Act", 2), inst("Turnover", 3)];
+    expect(
+      filterToAccuracyCard(list, "afl", "defence,scoring").map((i) => i.stat)
+    ).toEqual(["Goal", "Pressure Act"]);
+  });
+  it("unknown keys are ignored; only unknown keys = all stats", () => {
+    const list = [inst("Shot", 1), inst("Interception", 2)];
+    expect(accuracyCardGroups("football", "nope,defensive")).toEqual([
+      FOOTBALL_GROUPS.defensive,
+    ]);
+    expect(filterToAccuracyCard(list, "football", "nope")).toBe(list);
+  });
+  it("a union with no stats in either file yields no data", () => {
+    expect(
+      filterToAccuracyCard([inst("Shot", 1)], "football", "goalkeeper,defensive")
+    ).toEqual([]);
   });
 });

@@ -126,6 +126,10 @@ import {
   AFL_GROUPS,
 } from "@/lib/comparison/afl-player-accuracy";
 import {
+  encodeAccuracyCardKeys,
+  parseAccuracyCardKeys,
+} from "@/lib/comparison/accuracy-card";
+import {
   resolveLoadedCategory,
   suggestCheckCategory,
 } from "@/lib/comparison/check-category";
@@ -1012,10 +1016,13 @@ function AccuracyCompareInner() {
   const [teamFilter, setTeamFilter] = useState<string | "all">("all");
   const [categoryFilter, setCategoryFilter] = useState<string | "all">("all");
   const [statFilter, setStatFilter] = useState<string | "all">("all");
+  // Selected accuracy card keys (several = union). Empty = all stats. Keys the
+  // current sport does not recognise are kept so an update never drops them.
+  const [cardKeys, setCardKeys] = useState<string[]>([]);
   // Accuracy card scope (per comparison, not persisted): "all" keeps every
   // coded stat; otherwise only stats belonging to that card's group are
   // compared, so stats coded outside the card cannot pair with or add extras.
-  const [cardFilter, setCardFilter] = useState<string | "all">("all");
+  // Selected accuracy card keys (several = union). Empty = all stats. Keys the\n  // current sport does not recognise are kept so an update never drops them.\n  const [cardKeys, setCardKeys] = useState<string[]>([]);
 
   const [rangeMode, setRangeMode] = useState<"auto" | "full" | "manual">(
     "auto"
@@ -2002,9 +2009,9 @@ function AccuracyCompareInner() {
         );
       }
 
-      // Restore the card the check was saved with (null on older checks = all
-      // stats). An unknown key falls back to "all" in the selector.
-      setCardFilter(check.accuracy_card ?? "all");
+      // Restore the card(s) the check was saved with (null on older checks = all
+      // stats; one key on single-card checks; comma-joined for several).
+      setCardKeys(parseAccuracyCardKeys(check.accuracy_card));
 
       // Enable disputes for this saved check.
       setLoadedCheckId(check.id);
@@ -2132,20 +2139,29 @@ function AccuracyCompareInner() {
   const cardOptions: { key: string; def: AccuracyGroupDef }[] = Object.entries(
     sport === "afl" ? AFL_GROUPS : FOOTBALL_GROUPS
   ).map(([key, def]) => ({ key, def }));
-  const cardGroup = cardOptions.find((c) => c.key === cardFilter)?.def ?? null;
+  const cardGroups = cardOptions.filter((c) => cardKeys.includes(c.key));
+  const cardLabel = cardGroups.map((c) => c.def.label).join(" + ");
+  // Persisted value: every selected key (recognised or not), null for none.
+  const cardValue = encodeAccuracyCardKeys(cardKeys);
+  const toggleCard = (key: string) =>
+    setCardKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
   // True when the instance's stat belongs to the selected card (always true
   // with no card selected, so default behaviour is unchanged).
   const inCard = (i: Instance) =>
-    !cardGroup ||
-    statInGroup(cardGroup, i.stat, sport === "afl" ? aflClassify : undefined);
+    cardGroups.length === 0 ||
+    cardGroups.some((c) =>
+      statInGroup(c.def, i.stat, sport === "afl" ? aflClassify : undefined)
+    );
   // A card with no stats in either file has nothing to grade (the grader returns
   // no data for it), so Save is blocked rather than storing an empty check.
   const cardHasNoData =
-    !!cardGroup &&
+    cardGroups.length > 0 &&
     !!canonical &&
     !canonical.master.some(inCard) &&
     !canonical.analyst.some(inCard);
-  const cardNoDataMsg = `Neither file has any ${cardGroup?.label} stats; choose another card or All stats.`;
+  const cardNoDataMsg = `Neither file has any ${cardLabel} stats; choose another card or All stats.`;
 
   // The card scope is persisted with the check (accuracy_card) and applied by the
   // shared grader (gradeOverlapScoped) on save, update and every regrade, so the
@@ -2174,7 +2190,7 @@ function AccuracyCompareInner() {
       playerAccuracy: pa.both,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canonical, tolerance, master?.name, cardFilter, sport]);
+  }, [canonical, tolerance, master?.name, cardValue, sport]);
 
   // Pre-select the suggestion until the user picks their own category
   // (mirrors the labelEdited pattern for the match label).
@@ -2207,7 +2223,7 @@ function AccuracyCompareInner() {
     // player-table cell matches no rows and the review timeline shows empty.
     return compareInstances(m, a, tolerance, master?.name);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canonical, tolerance, effectiveRange, master?.name, cardFilter, sport]);
+  }, [canonical, tolerance, effectiveRange, master?.name, cardValue, sport]);
 
   const scopedResult = useMemo(() => {
     if (!canonical) return null;
@@ -2223,7 +2239,7 @@ function AccuracyCompareInner() {
     );
     return compareInstances(m, a, tolerance);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canonical, tolerance, effectiveRange, teamFilter, categoryFilter, cardFilter, sport]);
+  }, [canonical, tolerance, effectiveRange, teamFilter, categoryFilter, cardValue, sport]);
 
   const insights = useMemo(
     () => (scopedResult ? generateInsights(scopedResult) : []),
@@ -2459,7 +2475,7 @@ function AccuracyCompareInner() {
     );
     return computePlayerAccuracy(cmp.rows);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canonical, sport, tolerance, effectiveRange, teamFilter, cardFilter]);
+  }, [canonical, sport, tolerance, effectiveRange, teamFilter, cardValue]);
 
   // Golden Player Accuracy cards (AFL): the AFL counterpart of `playerAccuracy`.
   // Same scoped instances + IDENTICAL inScope predicate + the same
@@ -2477,7 +2493,7 @@ function AccuracyCompareInner() {
     );
     return computeAflPlayerAccuracy(cmp.rows);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canonical, sport, tolerance, effectiveRange, teamFilter, cardFilter]);
+  }, [canonical, sport, tolerance, effectiveRange, teamFilter, cardValue]);
 
   // Player category VOLUME tally (football): below the Golden cards, a pure
   // per-player, per-category reconciliation of analyst vs master COUNTS
@@ -2494,7 +2510,7 @@ function AccuracyCompareInner() {
       canonical.analyst.filter(inScope)
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canonical, sport, tolerance, effectiveRange, teamFilter, cardFilter]);
+  }, [canonical, sport, tolerance, effectiveRange, teamFilter, cardValue]);
 
   // Golden passing accuracy for the category-volume table's Passing column.
   // Uses the SAME scoped instances + IDENTICAL inScope predicate + the SAME
@@ -2536,7 +2552,7 @@ function AccuracyCompareInner() {
     }
     return { team, byKey };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canonical, sport, tolerance, effectiveRange, teamFilter, cardFilter]);
+  }, [canonical, sport, tolerance, effectiveRange, teamFilter, cardValue]);
 
   const scopedStatBreakdown = useMemo(() => {
     const map = new Map<string, { total: number; exact: number }>();
@@ -2759,7 +2775,7 @@ function AccuracyCompareInner() {
         // Store the chosen category (pre-filled from the auto-suggestion).
         category: checkCategory,
         // Store the accuracy card so the check is always graded on it.
-        accuracyCard: cardGroup ? cardFilter : null,
+        accuracyCard: cardValue,
       });
 
       let siblingMsg = "";
@@ -2843,7 +2859,7 @@ function AccuracyCompareInner() {
         tolerance,
         videoUrl: videoUrl || null,
         sport,
-        accuracyCard: cardGroup ? cardFilter : null,
+        accuracyCard: cardValue,
       };
       if (applyToSiblings) {
         const res = await updateCheckAndPropagateMaster(updateInput);
@@ -2974,7 +2990,7 @@ function AccuracyCompareInner() {
               key={sc.id}
               onClick={() => {
                 setSport(sc.id);
-                setCardFilter("all");
+                setCardKeys([]);
               }}
               className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
                 sport === sc.id
@@ -3464,21 +3480,35 @@ function AccuracyCompareInner() {
                 <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Accuracy card
                 </span>
-                <select
-                  value={cardGroup ? cardFilter : "all"}
-                  onChange={(e) => setCardFilter(e.target.value)}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700"
-                >
-                  <option value="all">All stats</option>
-                  {cardOptions.map((c) => (
-                    <option key={c.key} value={c.key}>
-                      {c.def.label} only
-                    </option>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { key: "all", label: "All stats", active: cardGroups.length === 0 },
+                    ...cardOptions.map((c) => ({
+                      key: c.key,
+                      label: c.def.label,
+                      active: cardKeys.includes(c.key),
+                    })),
+                  ].map((o) => (
+                    <button
+                      key={o.key}
+                      type="button"
+                      aria-pressed={o.active}
+                      onClick={() =>
+                        o.key === "all" ? setCardKeys([]) : toggleCard(o.key)
+                      }
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                        o.active
+                          ? "bg-slate-900 text-white"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      {o.label}
+                    </button>
                   ))}
-                </select>
-                {cardGroup && (
+                </div>
+                {cardGroups.length > 0 && (
                   <span className="text-xs text-slate-500">
-                    Stats coded outside {cardGroup.label} are ignored, and the card is saved with the check so it is always graded on it.
+                    Stats coded outside {cardLabel} are ignored, and the selection is saved with the check so it is always graded on it.
                   </span>
                 )}
               </div>

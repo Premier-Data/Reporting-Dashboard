@@ -12,7 +12,7 @@ import type {
 } from "@/lib/comparison/xml-compare";
 import { scopeToOverlapPaired } from "@/lib/comparison/overlap-window";
 import {
-    accuracyCardGroup,
+    accuracyCardGroups,
     filterToAccuracyCard,
 } from "@/lib/comparison/accuracy-card";
 import {
@@ -229,8 +229,9 @@ export function gradeOverlapScoped(
     // 'football', null, or an unknown string — keeps the football computer, the
     // safe default so legacy/untagged rows keep their existing football shape.
     sport: string | null | undefined,
-    // Accuracy card key (a FOOTBALL_GROUPS/AFL_GROUPS key) this check is scoped
-    // to. Stats outside the card are dropped from BOTH sides before grading so
+    // Accuracy card key(s) (FOOTBALL_GROUPS/AFL_GROUPS keys, comma-joined when
+    // several) this check is scoped to. Stats outside ALL selected cards (the
+    // union) are dropped from BOTH sides before grading so
     // stray coded stats can't affect the overall %. Null/unknown = all stats.
     accuracyCard?: string | null
 ): {
@@ -261,7 +262,7 @@ export function gradeOverlapScoped(
     const ga = filterToAccuracyCard(scoped.analyst, sport, accuracyCard);
     // A card with no stats in either file has nothing to grade: ungradeable
     // (no data), not 0%.
-    if (accuracyCardGroup(sport, accuracyCard) && gm.length === 0 && ga.length === 0) {
+    if (accuracyCardGroups(sport, accuracyCard).length > 0 && gm.length === 0 && ga.length === 0) {
         return null;
     }
     const result = compareInstances(gm, ga, tol, name);

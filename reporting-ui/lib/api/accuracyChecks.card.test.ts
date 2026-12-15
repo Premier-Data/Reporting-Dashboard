@@ -227,3 +227,69 @@ describe("regradeAllChecks honours each check's stored card", () => {
     expect(db.rows[0].extra).toBe(99);
   });
 });
+
+describe("multiple cards persist and regrade as a union", () => {
+  const result = {} as ComparisonResult;
+  const input = {
+    analystName: "A",
+    xmlMaster: MASTER,
+    xmlAnalyst: ANALYST,
+    fileNameMaster: NAME,
+    tolerance: 3,
+    sport: "football",
+    result,
+  };
+  it("grades on the union: stray Shot counts only when offensive is selected", () => {
+    const one = gradeOverlapScoped(MASTER, ANALYST, 3, NAME, "football", "defensive");
+    expect(one!.result.summary.extra).toBe(0);
+    const two = gradeOverlapScoped(
+      MASTER, ANALYST, 3, NAME, "football", "defensive,offensive"
+    );
+    expect(two!.result.summary.extra).toBe(1);
+    expect(pa(two).both.defensive.pct).toBe(1);
+    // a second card with no coded stats does not change the grade
+    const three = gradeOverlapScoped(
+      MASTER, ANALYST, 3, NAME, "football", "defensive,goalkeeper"
+    );
+    expect(three!.result.summary).toEqual(one!.result.summary);
+  });
+  it("save stores the full set; update keeps and changes it", async () => {
+    const saved = await saveAccuracyCheck({
+      ...input,
+      accuracyCard: "defensive,offensive",
+    });
+    expect(saved.accuracy_card).toBe("defensive,offensive");
+    expect(saved.extra).toBe(1);
+    const updated = await updateAccuracyCheck({
+      id: saved.id,
+      xmlMaster: MASTER,
+      xmlAnalyst: ANALYST,
+      fileNameMaster: NAME,
+      tolerance: 3,
+      sport: "football",
+      accuracyCard: "defensive",
+      result,
+    });
+    expect(updated.accuracy_card).toBe("defensive");
+    expect(updated.extra).toBe(0);
+  });
+  it("regradeAllChecks regrades with the stored set and leaves single/null rows as before", async () => {
+    const base = {
+      deleted_at: null, tolerance: 3, sport: "football",
+      file_name_master: NAME, xml_master: MASTER, xml_analyst: ANALYST,
+      extra: 99, accuracy: 0.5,
+    };
+    db.rows = [
+      { id: 1, ...base, accuracy_card: "defensive,offensive" },
+      { id: 2, ...base, accuracy_card: "defensive" },
+      { id: 3, ...base, accuracy_card: null },
+    ];
+    const res = await regradeAllChecks();
+    expect(res.updated).toBe(3);
+    const byId = (id: number) => db.rows.find((r) => r.id === id)!;
+    expect(byId(1).extra).toBe(1);
+    expect(byId(1).accuracy_card).toBe("defensive,offensive");
+    expect(byId(2).extra).toBe(0);
+    expect(byId(3).extra).toBe(1);
+  });
+});
