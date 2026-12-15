@@ -1022,7 +1022,6 @@ function AccuracyCompareInner() {
   // Accuracy card scope (per comparison, not persisted): "all" keeps every
   // coded stat; otherwise only stats belonging to that card's group are
   // compared, so stats coded outside the card cannot pair with or add extras.
-  // Selected accuracy card keys (several = union). Empty = all stats. Keys the\n  // current sport does not recognise are kept so an update never drops them.\n  const [cardKeys, setCardKeys] = useState<string[]>([]);
 
   const [rangeMode, setRangeMode] = useState<"auto" | "full" | "manual">(
     "auto"

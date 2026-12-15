@@ -293,3 +293,31 @@ describe("multiple cards persist and regrade as a union", () => {
     expect(byId(3).extra).toBe(1);
   });
 });
+describe("multi-card edge cases", () => {
+  it("update keeps an unrecognised key in the stored set", async () => {
+    const saved = await saveAccuracyCheck({
+      analystName: "A",
+      xmlMaster: MASTER,
+      xmlAnalyst: ANALYST,
+      fileNameMaster: NAME,
+      tolerance: 3,
+      sport: "football",
+      accuracyCard: "defensive,zzz_unknown",
+      result: {} as ComparisonResult,
+    });
+    expect(saved.accuracy_card).toBe("defensive,zzz_unknown");
+    expect(saved.extra).toBe(0);
+    const updated = await updateAccuracyCheck({
+      id: saved.id,
+      xmlMaster: MASTER,
+      xmlAnalyst: ANALYST,
+      fileNameMaster: NAME,
+      tolerance: 3,
+      sport: "football",
+      accuracyCard: "defensive,offensive,zzz_unknown",
+      result: {} as ComparisonResult,
+    });
+    expect(updated.accuracy_card).toBe("defensive,offensive,zzz_unknown");
+    expect(updated.extra).toBe(1);
+  });
+});

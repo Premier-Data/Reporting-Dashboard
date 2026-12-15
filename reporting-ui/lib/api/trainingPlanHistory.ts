@@ -33,7 +33,7 @@ export function clearTrainingHistoryCache(): void {
   rowCache.clear();
 }
 
-function signature(m: AccuracyCheckMeta): string {
+export function signature(m: AccuracyCheckMeta): string {
   return [
     m.id,
     m.accuracy,
