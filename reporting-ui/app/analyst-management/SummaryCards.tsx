@@ -19,7 +19,7 @@ export default function SummaryCards({
                 <div className="
                     text-sm
                     font-medium
-                    text-gray-500
+                    text-gray-600
                 ">
                     Total Analysts
                 </div>
@@ -44,7 +44,7 @@ export default function SummaryCards({
                 <div className="
                     text-sm
                     font-medium
-                    text-gray-500
+                    text-gray-600
                 ">
                     Assigned
                 </div>

@@ -28,6 +28,8 @@ export default function SearchBar({
                     px-4
                     py-2
                     text-sm
+                    text-gray-900
+                    placeholder:text-gray-600
                     outline-none
                     focus:border-blue-500
                     focus:ring-2

@@ -921,7 +921,7 @@ export default function AnalystsPage() {
 
                     <p className="
                         mt-1
-                        text-gray-500
+                        text-gray-600
                     ">
                         Manage analysts, affiliated
                         teams and download computers.
@@ -1190,7 +1190,7 @@ export default function AnalystsPage() {
                                         firstName: e.target.value,
                                     }))
                                 }
-                                className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
+                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-blue-500 focus:outline-none"
                                 autoFocus
                             />
                         </div>
@@ -1208,7 +1208,7 @@ export default function AnalystsPage() {
                                         lastName: e.target.value,
                                     }))
                                 }
-                                className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:outline-none"
+                                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-blue-500 focus:outline-none"
                             />
                         </div>
 

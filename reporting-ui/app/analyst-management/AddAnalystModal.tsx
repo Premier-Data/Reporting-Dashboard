@@ -157,7 +157,7 @@ export default function AddAnalystModal({
                     </h2>
                     <button
                         onClick={handleClose}
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
                         title="Close"
                     >
                         <X size={18} />
@@ -199,7 +199,7 @@ export default function AddAnalystModal({
                     {mode === "single" ? (
                         <>
                             <div>
-                                <label className="mb-1 block text-xs font-medium text-slate-500">
+                                <label className="mb-1 block text-xs font-medium text-slate-600">
                                     Name
                                 </label>
                                 <input
@@ -211,9 +211,9 @@ export default function AddAnalystModal({
                                 />
                             </div>
                             <div>
-                                <label className="mb-1 block text-xs font-medium text-slate-500">
+                                <label className="mb-1 block text-xs font-medium text-slate-600">
                                     Email{" "}
-                                    <span className="text-slate-400">
+                                    <span className="text-slate-500">
                                         (optional)
                                     </span>
                                 </label>
@@ -225,9 +225,9 @@ export default function AddAnalystModal({
                                 />
                             </div>
                             <div>
-                                <label className="mb-1 block text-xs font-medium text-slate-500">
+                                <label className="mb-1 block text-xs font-medium text-slate-600">
                                     Location{" "}
-                                    <span className="text-slate-400">
+                                    <span className="text-slate-500">
                                         (optional)
                                     </span>
                                 </label>
@@ -253,7 +253,7 @@ export default function AddAnalystModal({
                         </>
                     ) : (
                         <div>
-                            <label className="mb-1 block text-xs font-medium text-slate-500">
+                            <label className="mb-1 block text-xs font-medium text-slate-600">
                                 One analyst per line. Email is optional after a
                                 comma.
                             </label>
@@ -267,7 +267,7 @@ export default function AddAnalystModal({
                                 }
                                 className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 outline-none focus:border-blue-500"
                             />
-                            <p className="mt-1 text-xs text-slate-400">
+                            <p className="mt-1 text-xs text-slate-500">
                                 Duplicates (by name, case-insensitive) are
                                 skipped automatically.
                             </p>

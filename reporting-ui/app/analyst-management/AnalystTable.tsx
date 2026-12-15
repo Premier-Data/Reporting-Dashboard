@@ -276,7 +276,7 @@ export default function AnalystTable({
                                                 <div className="
                                                     truncate
                                                     text-xs
-                                                    text-gray-500
+                                                    text-gray-600
                                                 ">
                                                     {
                                                         analyst.email ??
@@ -302,7 +302,7 @@ export default function AnalystTable({
 
                                             <span className="
                                                 text-sm
-                                                text-gray-400
+                                                text-gray-600
                                             ">
                                                 None
                                             </span>
@@ -370,8 +370,10 @@ export default function AnalystTable({
                                                 rounded-lg
                                                 border
                                                 border-gray-300
+                                                bg-white
                                                 px-3
                                                 py-2
+                                                text-gray-900
                                             "
                                         >
 
@@ -416,8 +418,10 @@ export default function AnalystTable({
                                                 rounded-lg
                                                 border
                                                 border-gray-300
+                                                bg-white
                                                 px-3
                                                 py-2
+                                                text-gray-900
                                             "
                                         >
 
@@ -482,8 +486,10 @@ export default function AnalystTable({
                                                 rounded-lg
                                                 border
                                                 border-gray-300
+                                                bg-white
                                                 px-3
                                                 py-2
+                                                text-gray-900
                                             "
                                         >
 
@@ -573,7 +579,7 @@ export default function AnalystTable({
                                                 text-emerald-600
                                                 hover:bg-emerald-50
                                                 disabled:cursor-not-allowed
-                                                disabled:text-slate-300
+                                                disabled:text-slate-400
                                                 disabled:hover:bg-transparent
                                             "
                                             title={
