@@ -240,23 +240,6 @@ export function isExcludedStatLabel(
   return false;
 }
 
-const BOUNCE_KEYWORDS = [
-  "centre bounce",
-  "center bounce",
-  "around the ground bounce",
-  "around ground bounce",
-  "ball up",
-];
-/** Kick in: native relativeTime is the real moment (xml-compare adds +6s for XML windows). */
-function isKickInStat(stat: string): boolean {
-  return /^kick[ -]in\b/i.test(stat.trim());
-}
-/** Centre bounce / around-the-ground bounce (incl. "ball up") stat labels. */
-function isBounceStat(stat: string): boolean {
-  const s = stat.toLowerCase().replace(/\s+/g, " ").trim();
-  return BOUNCE_KEYWORDS.some((k) => s.includes(k));
-}
-
 /**
  * Convert one JSON event into the whole-match code time (seconds), applying
  * the unit conversion and per-quarter offset. Returns NaN if relativeTime is
@@ -338,7 +321,26 @@ const AFL_IGNORED_NAMES = new Set([
   "away half",
   "home half zone",
   "away half zone",
+  // Inside-50 zone markers (user request): "Home Inside F50" / "Away Inside F50".
+  "home inside f50",
+  "away inside f50",
 ]);
+
+/**
+ * AFL marker stats shown in purple on the comparison timelines (display only,
+ * no effect on grading). Matched on the shown statTypeName; Boundary Throw is
+ * already renamed to Throw In by aflStatName.
+ */
+const AFL_MARKER_STATS = new Set([
+  "start quarter",
+  "end quarter",
+  "centre bounce",
+  "around ground bounce",
+  "throw in",
+]);
+export function isAflMarkerStat(stat: string | null | undefined): boolean {
+  return AFL_MARKER_STATS.has((stat ?? "").trim().toLowerCase());
+}
 
 export function jsonEventsToInstances(
   events: JsonEvent[],
@@ -420,18 +422,18 @@ export function jsonEventsToInstances(
     // code time equals the XML's. Native feeds have no end: end == start, as before.
     const windowEnd = eventEndTime(ev, opts, adjustedStart);
     const end = windowEnd ?? adjustedStart;
-    // Bounces: the xml-compare lead-in offsets (+6s centre, +9s around ground)
-    // exist for SportsCode XML windows, where <start> precedes the bounce. A
-    // native feed's relativeTime is already the moment of the bounce (no
-    // window), so adding the offset displayed it 6s/9s late. Only a feed that
-    // carries its own window (this app's Download JSON) keeps the offset, so it
+    // AFL name mode: the xml-compare lead-in offsets (centre bounce +6s, around
+    // ground +9s, kick in +6s, kicks/marks +5s, turnover +7s, behind +30s, ...)
+    // exist for SportsCode XML windows, where <start> precedes the action. A
+    // native AFL feed's relativeTime is already the moment of the action (no
+    // window), so adding them displayed every such stat late. With no window
+    // in the feed every stat shows at its file time. Only a feed that carries
+    // its own window (this app's Download JSON) keeps codeTime() so it
     // round-trips to the XML's code time.
     const mid =
-      opts.timeSemantics === "code-time" ||
-      (nameOnly && windowEnd === null && (isBounceStat(stat) || isKickInStat(stat)))
+      opts.timeSemantics === "code-time" || (nameOnly && windowEnd === null)
         ? adjustedStart
         : codeTime(stat.trim(), adjustedStart, end);
-
     instances.push({
       id: String(ev.uid ?? crypto.randomUUID()),
       start: adjustedStart,

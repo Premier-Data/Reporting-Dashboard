@@ -6,6 +6,7 @@ import {
   jsonEventsToInstances,
   jsonAdapterOptionsForReport,
   isAflReport,
+  isAflMarkerStat,
   type JsonEvent,
 } from "./json-adapter";
 import { compareInstances, codeTime } from "./xml-compare";
@@ -143,10 +144,10 @@ describe("AFL JSON adapter", () => {
     expect(r.rows).toHaveLength(2);
   });
 
-  it("collapses a team-level master row exported twice with the same code (Away Inside F50)", () => {
+  it("collapses a team-level master row exported twice with the same code (Deep I50)", () => {
     const team = { teamName: "Palmerston Magpies", teamUid: 10224, playerName: undefined, playerNumber: undefined, playerUid: 0 };
     const master = toInstances(
-      aflReport([ev(34, 183, "Away Inside F50", "inside50home", team), ev(35, 183, "Away Inside F50", "inside50home", team)])
+      aflReport([ev(34, 183, "Deep I50", "deepinside50", team), ev(35, 183, "Deep I50", "deepinside50", team)])
     );
     expect(master).toHaveLength(1);
   });
@@ -315,5 +316,47 @@ describe("AFL comparison rules (user decisions)", () => {
     expect(status(m("Holding the ball"), [ev(2, 100, "Against - Holding the Ball", "Free_HoldingTheBall")])).toEqual(["exact"]);
     expect(status(m("Holding the ball"), [ev(2, 100, "For - Holding the Ball", "Free_HoldingTheBall", other)])).toEqual(["wrong_player"]);
     expect(status(m("Holding the ball"), [ev(2, 100, "For - Holding the Man", "Free_HoldingTheMan")])).toEqual(["wrong_stat"]);
+  });
+});
+describe("AFL display time and markers", () => {
+  it("shows every stat at its file time (no lead-in offsets)", () => {
+    const stats: [string, string][] = [
+      ["Effective Kick", "EffectiveKick"],
+      ["Ineffective Kick", "IneffectiveKick"],
+      ["Uncontested Mark", "UncontestedMark"],
+      ["Turnover", "turnover"],
+      ["Player Turnover", "Turnover"],
+      ["Team Turnover", "TeamTurnover"],
+      ["Behind", "Behind"],
+      ["Rushed Behind", "RushedBehind"],
+      ["Centre Bounce", "CentreBounce"],
+      ["Around Ground Bounce", "AroundGroundBounce"],
+      ["Kick In", "KickIn"],
+      ["Throw In", "ThrowIn"],
+    ];
+    const events = stats.map(([n, c], i) => ev(i + 1, 100 + i * 100, n, c));
+    const inst = toInstances(aflReport(events));
+    expect(inst).toHaveLength(stats.length);
+    for (const x of inst) {
+      expect(x.mid).toBe(x.start);
+    }
+    expect(inst.find((x) => x.stat === "Uncontested Mark")!.mid).toBe(300);
+  });
+
+  it("ignores Home Inside F50 and Away Inside F50 on both sides", () => {
+    const e = [
+      ev(1, 100, "Home Inside F50", "inside50home"),
+      ev(2, 110, "Away Inside F50", "inside50away"),
+      ev(3, 120, "Deep I50", "deepinside50"),
+    ];
+    expect(toInstances(aflReport(e)).map((x) => x.stat)).toEqual(["Deep I50"]);
+  });
+
+  it("flags only the AFL marker stats for purple display", () => {
+    for (const n of ["Start Quarter", "End Quarter", "Centre Bounce", "Around Ground Bounce", "Throw In"])
+      expect(isAflMarkerStat(n)).toBe(true);
+    const boundary = toInstances(aflReport([ev(1, 100, "Boundary Throw", "boundarythrow")]));
+    expect(isAflMarkerStat(boundary[0].stat)).toBe(true);
+    for (const n of ["Kick In", "Turnover", "Bounce", "Effective Kick"]) expect(isAflMarkerStat(n)).toBe(false);
   });
 });

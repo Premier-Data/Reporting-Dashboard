@@ -88,6 +88,7 @@ import {
   serializeInstancesToJson,
   buildInstancesJsonDownload,
   jsonAdapterOptionsForReport,
+  isAflMarkerStat,
   type JsonEvent,
 } from "@/lib/comparison/json-adapter";
 import {
@@ -4331,6 +4332,7 @@ function AccuracyCompareInner() {
                         )}
                       </div>
                       <TimelineCell
+                        aflMarker={sport === "afl"}
                         instance={row.master}
                         onSeek={videoUrl.trim() ? seekVideo : undefined}
                         onEdit={
@@ -4347,6 +4349,7 @@ function AccuracyCompareInner() {
                         }
                       />
                       <TimelineCell
+                        aflMarker={sport === "afl"}
                         instance={row.analyst}
                         delta={row.timeDelta}
                         onSeek={videoUrl.trim() ? seekVideo : undefined}
@@ -4766,6 +4769,7 @@ function AccuracyCompareInner() {
                           )}
                         </div>
                         <TimelineCell
+                          aflMarker={sport === "afl"}
                           instance={masterInstance}
                           onSeek={seekVideo}
                           active={masterActive}
@@ -4824,6 +4828,7 @@ function AccuracyCompareInner() {
                           }
                         />
                         <TimelineCell
+                          aflMarker={sport === "afl"}
                           instance={analystInstance}
                           delta={masterInstance && analystInstance ? row.timeDelta : null}
                           onSeek={seekVideo}
@@ -5281,7 +5286,9 @@ function TimelineCell({
   onEdit,
   teamLabel,
   emptyFlag,
+  aflMarker,
 }: {
+  aflMarker?: boolean;
   instance: Instance | null;
   delta?: number | null;
   onSeek?: (seconds: number) => void;
@@ -5338,7 +5345,11 @@ function TimelineCell({
   const teamKey = instance.team.trim().toLowerCase();
   const isHome = teamKey === "home";
   const isAway = teamKey === "away";
-  const cellBg = isHome
+  // AFL markers (Start/End Quarter, bounces, Throw In): violet, stronger than the
+  // purple-100 "Extra" badge, so they stand apart from the team tints.
+  const cellBg = aflMarker && isAflMarkerStat(instance.stat)
+    ? "bg-violet-200 border-violet-500"
+    : isHome
     ? "bg-emerald-50 border-emerald-200"
     : isAway
       ? "bg-orange-50 border-orange-200"
