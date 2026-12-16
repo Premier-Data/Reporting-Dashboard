@@ -15,6 +15,8 @@ import {
     updateHomeComputer,
     updateOfficeComputer,
     renameAnalyst,
+    deleteAnalyst,
+    deletePlatformAnalyst,
     type Analyst,
     type PlatformAnalyst,
 } from "@/lib/api/analysts";
@@ -802,6 +804,29 @@ export default function AnalystsPage() {
         });
     }
 
+    async function handleDelete(analystId: number) {
+        const analyst = mergedAnalysts.find((a) => a.id === analystId);
+        if (!analyst) return;
+
+        if (
+            !window.confirm(
+                `Delete ${analyst.name}? This permanently removes the analyst and can't be undone.`
+            )
+        )
+            return;
+
+        try {
+            // Supabase first: it refuses (without deleting) when the analyst
+            // has accuracy checks or team affiliations.
+            await deletePlatformAnalyst(analyst.name);
+            // Positive ids are .NET records; negative ids are platform-only.
+            if (analystId > 0) await deleteAnalyst(analystId);
+            await load();
+        } catch (err: any) {
+            alert(err?.message || "Failed deleting analyst");
+        }
+    }
+
     async function confirmRename() {
         const newName = [
             renameModal.firstName.trim(),
@@ -1033,16 +1058,7 @@ export default function AnalystsPage() {
                 onOfficeComputerChange={
                     changeOfficeComputer
                 }
-                onDelete={
-                    async analystId => {
-
-                        console.log(
-                            "Delete analyst requested:",
-                            analystId
-                        );
-
-                    }
-                }
+                onDelete={handleDelete}
                 onRename={openRenameModal}
                 onInvite={handleInvite}
                 onEditEmail={handleEditEmail}

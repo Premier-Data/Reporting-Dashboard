@@ -177,7 +177,7 @@ export default function AnalystTable({
 
 
                         <th className="
-                            w-20
+                            w-44
                             p-3
                             text-center
                         ">
@@ -525,6 +525,7 @@ export default function AnalystTable({
                                     {/* ACTIONS */}
 
                                     <td className="
+                                        whitespace-nowrap
                                         text-center
                                     ">
 

@@ -380,6 +380,51 @@ export async function updatePlatformAnalystName(
     return true;
 }
 
+/**
+ * Hard-delete an analyst's row from the Supabase `analysts` table (by name,
+ * case-insensitive). Refuses, without deleting anything, when the analyst has
+ * accuracy checks or team affiliations, so history is never silently lost
+ * (use Merge to move them to another analyst first).
+ */
+export async function deletePlatformAnalyst(name: string): Promise<void> {
+    const clean = name.trim();
+    if (!clean) throw new Error("Analyst name is required.");
+
+    const { count: checks, error: checksErr } = await supabase
+        .from("accuracy_checks")
+        .select("id", { count: "exact", head: true })
+        .or(`analyst_name.ilike.${clean},master_analyst_name.ilike.${clean}`);
+    if (checksErr) {
+        console.error("Delete: failed checking accuracy checks:", checksErr);
+        throw new Error(checksErr.message || "Failed checking accuracy checks");
+    }
+    if ((checks ?? 0) > 0)
+        throw new Error(
+            `${clean} has ${checks} accuracy check(s) and can't be deleted. Merge them into another analyst first.`
+        );
+
+    const { count: teams, error: teamsErr } = await supabase
+        .from("analyst_team_affiliations")
+        .select("team_id", { count: "exact", head: true })
+        .ilike("analyst_name", clean);
+    if (teamsErr) {
+        console.error("Delete: failed checking affiliations:", teamsErr);
+        throw new Error(teamsErr.message || "Failed checking team affiliations");
+    }
+    if ((teams ?? 0) > 0)
+        throw new Error(
+            `${clean} is affiliated with ${teams} team(s) and can't be deleted. Remove the affiliations or merge them into another analyst first.`
+        );
+
+    const { error } = await supabase
+        .from("analysts")
+        .delete()
+        .ilike("name", clean);
+    if (error) {
+        console.error("Failed deleting platform analyst:", error);
+        throw new Error(error.message || "Failed deleting analyst");
+    }
+}
 export interface MergeAnalystsResult {
     checksReassigned: number;
     affiliationsReassigned: number;
