@@ -17,7 +17,7 @@ import {
 } from "@/lib/comparison/accuracy-card";
 import {
     jsonEventsToInstances,
-    playerNumberMapFromReport,
+    jsonAdapterOptionsForReport,
 } from "@/lib/comparison/json-adapter";
 import {
     computePlayerAccuracyByScope,
@@ -79,9 +79,7 @@ export function instancesFromRaw(raw: string | null | undefined): Instance[] {
             if (Array.isArray(parsed.allStatistics)) {
                 // Raw stat events carry no jersey number — join it from the
                 // report's participants (playerUid -> number).
-                return jsonEventsToInstances(parsed.allStatistics, {
-                    playerNumberByUid: playerNumberMapFromReport(parsed),
-                });
+                return jsonEventsToInstances(parsed.allStatistics, jsonAdapterOptionsForReport(parsed));
             }
             return [];
         } catch {

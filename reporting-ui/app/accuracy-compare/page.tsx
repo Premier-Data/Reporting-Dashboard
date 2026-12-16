@@ -87,7 +87,7 @@ import {
   jsonEventsToInstances,
   serializeInstancesToJson,
   buildInstancesJsonDownload,
-  playerNumberMapFromReport,
+  jsonAdapterOptionsForReport,
   type JsonEvent,
 } from "@/lib/comparison/json-adapter";
 import {
@@ -266,9 +266,7 @@ function loadedFileFromJson(name: string, text: string): LoadedFile {
       'This JSON has no "allStatistics" array — is it a match event feed?'
     );
   }
-  const instances = jsonEventsToInstances(events, {
-    playerNumberByUid: playerNumberMapFromReport(parsed),
-  });
+  const instances = jsonEventsToInstances(events, jsonAdapterOptionsForReport(parsed));
   if (instances.length === 0) {
     throw new Error("No timed events found in this feed.");
   }
@@ -1834,9 +1832,7 @@ function AccuracyCompareInner() {
               ? (report.allStatistics as unknown as JsonEvent[])
               : [];
             // Raw events carry no jersey number — join it from participants.
-            const instances = jsonEventsToInstances(events, {
-              playerNumberByUid: playerNumberMapFromReport(report),
-            });
+            const instances = jsonEventsToInstances(events, jsonAdapterOptionsForReport(report));
             const home = report.homeTeamName?.trim();
             const away = report.awayTeamName?.trim();
             const label =

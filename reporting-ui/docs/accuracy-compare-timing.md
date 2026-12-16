@@ -33,6 +33,12 @@ matcher compares.
   keeps counting across quarters.
 - The JSON adapter applies no per-stat time shift of its own. (A former -6 s
   throw-in shift was removed.)
+- Exception: a native JSON feed (no `endRelativeTime`) is not given the +6 s
+  centre bounce or +9 s around ground bounce / ball up offsets. Its
+  `relativeTime` is already the moment of the bounce. A feed with its own
+  window (this app's Download JSON) keeps the offsets.
+- Aussie Rules JSON (report has `q1Start`..`q4Start`) identifies stats by
+  `statTypeName` only; `statTypeCode` is ignored.
 
 ## 2. Code time rules (first match wins)
 

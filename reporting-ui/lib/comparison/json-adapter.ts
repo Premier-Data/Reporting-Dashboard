@@ -108,6 +108,17 @@ export type JsonAdapterOptions = {
    *     directly as `mid` with no offset. For feeds that pre-resolve timing.
    */
   timeSemantics?: "code-time" | "start-marker";
+  /**
+   * Which field identifies the stat.
+   *   - "code" (DEFAULT, football): the detailed `statTypeCode` drives the
+   *     canonical stat label (see STAT_CODE_MAP).
+   *   - "name" (Aussie Rules): ONLY `statTypeName` is used. `statTypeCode` is
+   *     ignored for the stat label, category and marker exclusion, because AFL
+   *     masters and analysts code the same stat differently ("kickeffective"
+   *     vs "KickEffective") while sharing the same `statTypeName`.
+   * Use `jsonAdapterOptionsForReport` to pick this from the report itself.
+   */
+  statSource?: "code" | "name";
 
   /**
    * Map a raw event to the canonical stat label used by the XML and the
@@ -125,6 +136,32 @@ export type JsonAdapterOptions = {
    */
   mapCategory?: (event: JsonEvent, mappedStat: string) => string;
 };
+
+/**
+ * True when a report is an Aussie Rules feed. AFL reports carry quarter start
+ * markers (`q1Start`..`q4Start`); the football feed does not.
+ */
+export function isAflReport(report: unknown): boolean {
+  if (!report || typeof report !== "object") return false;
+  const r = report as Record<string, unknown>;
+  return ["q1Start", "q2Start", "q3Start", "q4Start"].some((k) => k in r);
+}
+
+/**
+ * Adapter options for a parsed report: the participants join, plus
+ * `statSource: "name"` for Aussie Rules so only `statTypeName` drives matching.
+ */
+export function jsonAdapterOptionsForReport(report: {
+  allParticipants?: {
+    playerUid?: number | null;
+    playerNumber?: number | null;
+  }[];
+}): JsonAdapterOptions {
+  return {
+    playerNumberByUid: playerNumberMapFromReport(report),
+    ...(isAflReport(report) ? { statSource: "name" as const } : {}),
+  };
+}
 
 /**
  * Build a playerUid -> jersey number map from a report's `allParticipants`.
@@ -203,6 +240,19 @@ export function isExcludedStatLabel(
   return false;
 }
 
+const BOUNCE_KEYWORDS = [
+  "centre bounce",
+  "center bounce",
+  "around the ground bounce",
+  "around ground bounce",
+  "ball up",
+];
+/** Centre bounce / around-the-ground bounce (incl. "ball up") stat labels. */
+function isBounceStat(stat: string): boolean {
+  const s = stat.toLowerCase().replace(/\s+/g, " ").trim();
+  return BOUNCE_KEYWORDS.some((k) => s.includes(k));
+}
+
 /**
  * Convert one JSON event into the whole-match code time (seconds), applying
  * the unit conversion and per-quarter offset. Returns NaN if relativeTime is
@@ -261,17 +311,27 @@ export function jsonEventsToInstances(
   for (const ev of events) {
     // Exclude non-action markers (substitutions, Start/End Half, pitch zones)
     // from every comparison timeline so they never count toward accuracy.
-    if (isExcludedStatLabel(ev.statTypeCode, ev.statTypeName)) continue;
+    const nameOnly = opts.statSource === "name";
+    if (
+      nameOnly
+        ? isExcludedStatLabel(ev.statTypeName)
+        : isExcludedStatLabel(ev.statTypeCode, ev.statTypeName)
+    )
+      continue;
 
     const start = eventTime(ev, opts);
     if (Number.isNaN(start)) continue;
 
     const stat = opts.mapStatName
       ? opts.mapStatName(ev.statTypeName, ev.statTypeCode)
-      : defaultMapStatName(ev.statTypeName, ev.statTypeCode);
+      : nameOnly
+        ? (ev.statTypeName ?? "")
+        : defaultMapStatName(ev.statTypeName, ev.statTypeCode);
     const category = opts.mapCategory
       ? opts.mapCategory(ev, stat)
-      : defaultMapCategory(resolveKeeperSaveCode(ev.statTypeCode, ev.statTypeName), stat);
+      : nameOnly
+        ? defaultMapCategory(undefined, stat)
+        : defaultMapCategory(resolveKeeperSaveCode(ev.statTypeCode, ev.statTypeName), stat);
 
     // No per-stat time shift is applied here. (A previous −6s throw-in shift
     // was removed: it was introduced for a JSON-analyst-vs-XML-master case, but
@@ -300,9 +360,17 @@ export function jsonEventsToInstances(
     // (some feeds provide the true moment), so use it directly as mid.
     // A "Download JSON" from this app carries endRelativeTime, which restores the XML window so the
     // code time equals the XML's. Native feeds have no end: end == start, as before.
-    const end = eventEndTime(ev, opts, adjustedStart) ?? adjustedStart;
+    const windowEnd = eventEndTime(ev, opts, adjustedStart);
+    const end = windowEnd ?? adjustedStart;
+    // Bounces: the xml-compare lead-in offsets (+6s centre, +9s around ground)
+    // exist for SportsCode XML windows, where <start> precedes the bounce. A
+    // native feed's relativeTime is already the moment of the bounce (no
+    // window), so adding the offset displayed it 6s/9s late. Only a feed that
+    // carries its own window (this app's Download JSON) keeps the offset, so it
+    // round-trips to the XML's code time.
     const mid =
-      opts.timeSemantics === "code-time"
+      opts.timeSemantics === "code-time" ||
+      (windowEnd === null && isBounceStat(stat))
         ? adjustedStart
         : codeTime(stat.trim(), adjustedStart, end);
 
