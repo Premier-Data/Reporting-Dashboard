@@ -198,6 +198,33 @@ describe("AFL JSON adapter", () => {
     expect(r.summary.extra).toBe(0);
   });
 
+  it("pairs End Quarter markers across the wider window", () => {
+    const noPlayer = { playerName: undefined, playerNumber: undefined, playerUid: 0 };
+    const master = toInstances(aflReport([ev(1, 1920, "End Quarter", "endquarter", { teamName: "", ...noPlayer })]));
+    const analyst = toInstances(aflReport([ev(2, 1927, "End Quarter", "EndQuarter", noPlayer)]));
+    const r = compareInstances(master, analyst, 3);
+    expect(r.summary.exact).toBe(1);
+    expect(r.summary.extra).toBe(0);
+  });
+
+  it("pairs each quarter's Start Quarter with its own, not a neighbouring quarter's", () => {
+    const noPlayer = { playerName: undefined, playerNumber: undefined, playerUid: 0 };
+    const mk = (id: number, t: number, code: string, team: string) => ev(id, t, "Start Quarter", code, { teamName: team, ...noPlayer });
+    const master = toInstances(aflReport([mk(1, 175, "startquarter", ""), mk(2, 1927, "startquarter", "")]));
+    const analyst = toInstances(aflReport([mk(3, 180, "StartQuarter", "Waratah"), mk(4, 1929, "StartQuarter", "Waratah")]));
+    const r = compareInstances(master, analyst, 3);
+    expect(r.summary.exact).toBe(2);
+    expect(r.summary.extra).toBe(0);
+  });
+
+  it("does not pair a Start Quarter with an End Quarter", () => {
+    const noPlayer = { playerName: undefined, playerNumber: undefined, playerUid: 0 };
+    const master = toInstances(aflReport([ev(1, 100, "Start Quarter", "startquarter", { teamName: "", ...noPlayer })]));
+    const analyst = toInstances(aflReport([ev(2, 110, "End Quarter", "EndQuarter", noPlayer)]));
+    const r = compareInstances(master, analyst, 3);
+    expect(r.summary.exact).toBe(0);
+  });
+
   it("the wider quarter-marker window does not apply to other stats", () => {
     const master = toInstances(aflReport([ev(1, 175, "Effective Kick", "kick")]));
     const analyst = toInstances(aflReport([ev(2, 180, "Effective Kick", "KickEffective")]));
