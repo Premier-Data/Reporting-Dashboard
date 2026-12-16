@@ -19,7 +19,7 @@
 //   }
 //
 // This adapter converts those JSON events into the SAME `Instance` shape the
-// XML parser emits, so they flow through `compareInstances` unchanged â€” all
+// XML parser emits, so they flow through `compareInstances` unchanged — all
 // the matching, tolerance and accuracy logic stays in one place.
 //
 // Confirmed against a real Chester FC vs Merthyr Town FC feed + master XML:
@@ -102,7 +102,7 @@ export type JsonAdapterOptions = {
    * How to interpret `relativeTime`:
    *   - "start-marker" (DEFAULT): it equals the XML instance <start>. The
    *     code-time `mid` is derived with the XML's codeTime() so stat offsets
-   *     (corner +5s, turnover +7s, â€¦) match the master. This is correct for the
+   *     (corner +5s, turnover +7s, …) match the master. This is correct for the
    *     confirmed Chester/Merthyr feed.
    *   - "code-time": it is already the true moment of the action; use it
    *     directly as `mid` with no offset. For feeds that pre-resolve timing.
@@ -186,7 +186,7 @@ export function playerNumberMapFromReport(report: {
 /**
  * True when an event is a substitution (roster change), identified by the
  * native code "Substitute" / name "Substitution". These are not coded on-field
- * actions, so they're excluded from every comparison and timeline â€” a sub's
+ * actions, so they're excluded from every comparison and timeline — a sub's
  * timestamp must never count toward accuracy or appear in the event list.
  * Shared so the comparison adapter and the fixture timeline filter identically.
  */
@@ -212,7 +212,7 @@ const EXCLUDED_STAT_LABELS = new Set([
   "starthalf",
   "end half",
   "endhalf",
-  // Pitch zones â€” the feed/XML name them "Back/Middle/Front Third" and
+  // Pitch zones — the feed/XML name them "Back/Middle/Front Third" and
   // "Penalty Box" (codes BackThird/MiddleThird/FrontThird/PenaltyBox).
   "back third",
   "backthird",
@@ -247,6 +247,10 @@ const BOUNCE_KEYWORDS = [
   "around ground bounce",
   "ball up",
 ];
+/** Kick in: native relativeTime is the real moment (xml-compare adds +6s for XML windows). */
+function isKickInStat(stat: string): boolean {
+  return /^kick[ -]in\b/i.test(stat.trim());
+}
 /** Centre bounce / around-the-ground bounce (incl. "ball up") stat labels. */
 function isBounceStat(stat: string): boolean {
   const s = stat.toLowerCase().replace(/\s+/g, " ").trim();
@@ -293,13 +297,13 @@ function eventEndTime(ev: JsonEvent, opts: JsonAdapterOptions, start: number): n
  *
  * TIME SEMANTICS (critical for matching):
  * `relativeTime` corresponds to the XML instance <start>. The feed has no
- * separate lead/lag window, so end = start. The code-time `mid` â€” which the
- * matcher actually compares â€” is then computed with the SAME `codeTime()` the
+ * separate lead/lag window, so end = start. The code-time `mid` — which the
+ * matcher actually compares — is then computed with the SAME `codeTime()` the
  * XML parser uses, so stat-specific offsets (corners +5s, turnovers +7s, etc.;
  * goals and throw-ins use the window midpoint with no fixed offset; full list
  * in docs/accuracy-compare-timing.md) are applied identically
  * on both sides. Skipping this
- * would push offset stats (corners, turnoversâ€¦) out of tolerance
+ * would push offset stats (corners, turnovers…) out of tolerance
  * against the master XML.
  */
 // AFL master exports write some goals as statTypeName "Shot" with statTypeCode
@@ -317,6 +321,14 @@ function aflStatName(ev: JsonEvent): string {
   if (/^(?:(?:shallow|deep)\s+)?rebound 50(?!s)/.test(lower)) return "Rebound 50";
   // Analyst "Player Turnover" is the master's "Turnover" (player still checked).
   if (lower === "player turnover") return "Turnover";
+  if (lower === "boundary throw") return "Throw In";
+  if (lower === "tackle eff.") return "Tackle Eff";
+  // Free kicks: analyst names them "For - <desc>" / "Against - <desc>" with a
+  // Free* code; the master names them "<desc>". Compare on the description.
+  if (/^free/i.test((ev.statTypeCode ?? "").trim())) {
+    const m = /^(?:for|against)\s*-\s*(.+)$/i.exec(name.trim());
+    if (m) return m[1].trim();
+  }
   return name;
 }
 
@@ -379,10 +391,10 @@ export function jsonEventsToInstances(
         ? defaultMapCategory(undefined, stat)
         : defaultMapCategory(resolveKeeperSaveCode(ev.statTypeCode, ev.statTypeName), stat);
 
-    // No per-stat time shift is applied here. (A previous âˆ’6s throw-in shift
+    // No per-stat time shift is applied here. (A previous −6s throw-in shift
     // was removed: it was introduced for a JSON-analyst-vs-XML-master case, but
-    // throw-ins carry no reliable systematic offset to correct â€” see the 562
-    // investigation â€” so events flow through at their raw feed time.)
+    // throw-ins carry no reliable systematic offset to correct — see the 562
+    // investigation — so events flow through at their raw feed time.)
     const adjustedStart = start;
 
     const team = (ev.teamName ?? "").trim();
@@ -416,7 +428,7 @@ export function jsonEventsToInstances(
     // round-trips to the XML's code time.
     const mid =
       opts.timeSemantics === "code-time" ||
-      (nameOnly && windowEnd === null && isBounceStat(stat))
+      (nameOnly && windowEnd === null && (isBounceStat(stat) || isKickInStat(stat)))
         ? adjustedStart
         : codeTime(stat.trim(), adjustedStart, end);
 
@@ -454,7 +466,7 @@ export function jsonEventsToInstances(
 //   LongPassEffective    -> "Long Passes Successful"
 //
 // NOTE on the XML's spelling quirk: crosses use the source misspelling
-// "unsuccesful" (single 's') â€” see STAT_PREFERENCES. That's why crosses get an
+// "unsuccesful" (single 's') — see STAT_PREFERENCES. That's why crosses get an
 // explicit entry below rather than going through the generic pass builder.
 //
 // This map is intentionally small and covers only what the samples confirm.
@@ -471,8 +483,8 @@ export function jsonEventsToInstances(
 // The `stat` and `category` values below are the EXACT `<text>`/`<group>`
 // strings used by the master XML (verified against the Chester FC vs Merthyr
 // Town FC master: National League North 2026_08). The XML groups its stats
-// under just a handful of categories â€” "Passing", "General Play", "Event",
-// "Goal Keeper", "Shots" â€” so those (not per-stat categories) are reproduced
+// under just a handful of categories — "Passing", "General Play", "Event",
+// "Goal Keeper", "Shots" — so those (not per-stat categories) are reproduced
 // here. Getting the `stat` label byte-for-byte right is what lets an event
 // pair via STAT_PREFERENCES; a plural mismatch ("Carry" vs "Carries") or a
 // stray word ("Header Pass" vs "Header") silently prevents matching.
@@ -613,7 +625,7 @@ function classifyCategory(label: string): string {
   // Passing
   if (/\b(pass|cross|through ball|carry|carries|touch|free kick pass)\b/.test(s))
     return "Passing";
-  // Everything else (duels, tackles, recoveries, fouls, offsides, headersâ€¦)
+  // Everything else (duels, tackles, recoveries, fouls, offsides, headers…)
   return "General Play";
 }
 

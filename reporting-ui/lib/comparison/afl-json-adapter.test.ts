@@ -278,9 +278,18 @@ describe("AFL comparison rules (user decisions)", () => {
   });
 
   it("leaves Rebound 50s names alone", () => {
-    expect(toInstances(aflReport([ev(1, 100, "Rebound 50s - Deep", "rebound50deep")]))[0].stat).toBe("Rebound 50s - Deep");
+    const i = toInstances(aflReport([ev(1, 100, "Rebound 50s - Deep", "rebound50deep")]));
+    expect(i[0].stat).toBe("Rebound 50s - Deep");
   });
 
+  it("shows Kick In at its real file time (no +6s), and pairs master vs analyst", () => {
+    const m = toInstances(aflReport([ev(517, 1065, "Kick In", "kickin")]));
+    const a = toInstances(aflReport([ev(444, 1061, "Kick In", "KickIn")]));
+    expect(m[0].mid).toBe(m[0].start);
+    expect(a[0].mid).toBe(a[0].start);
+    const a2 = toInstances(aflReport([ev(445, 1063, "Kick In", "KickIn")]));
+    expect(compareInstances(m, a2, 3).rows.map((r) => r.status)).toEqual(["exact"]);
+  });
   it("ignores Home/Away Half (and Zone) on both sides", () => {
     const names = ["Home Half", "Away Half", "Home Half Zone", "Away Half Zone"];
     const m = names.map((n, i) => ev(i + 1, 100 + i, n, "backhalf"));
@@ -294,4 +303,17 @@ describe("AFL comparison rules (user decisions)", () => {
     expect(status([ev(1, 100, "Turnover", "turnover")], [ev(2, 100, "Player Turnover", "Turnover", other)])).toEqual(["wrong_player"]);
   });
 
+  it("treats Boundary Throw as Throw In and Tackle Eff. as Tackle Eff", () => {
+    const np = { playerName: undefined, playerNumber: undefined, playerUid: 0 };
+    expect(status([ev(1, 100, "Boundary Throw", "boundarythrow", np)], [ev(2, 100, "Throw In", "ThrowIn", np)])).toEqual(["exact"]);
+    expect(status([ev(1, 100, "Tackle Eff", "TackleEffective")], [ev(2, 100, "Tackle Eff.", "TackleEffective")])).toEqual(["exact"]);
+  });
+
+  it("pairs Free For/Against - <desc> with the master name when the description matches", () => {
+    const m = (n: string) => [ev(1, 100, n, "free_holdingtheball")];
+    expect(status(m("Holding the ball"), [ev(2, 100, "For - Holding the Ball", "Free_HoldingTheBall")])).toEqual(["exact"]);
+    expect(status(m("Holding the ball"), [ev(2, 100, "Against - Holding the Ball", "Free_HoldingTheBall")])).toEqual(["exact"]);
+    expect(status(m("Holding the ball"), [ev(2, 100, "For - Holding the Ball", "Free_HoldingTheBall", other)])).toEqual(["wrong_player"]);
+    expect(status(m("Holding the ball"), [ev(2, 100, "For - Holding the Man", "Free_HoldingTheMan")])).toEqual(["wrong_stat"]);
+  });
 });
