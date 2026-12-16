@@ -360,3 +360,43 @@ describe("AFL display time and markers", () => {
     for (const n of ["Kick In", "Turnover", "Bounce", "Effective Kick"]) expect(isAflMarkerStat(n)).toBe(false);
   });
 });
+describe("AFL I50 zone markers", () => {
+  it("ignores Home/Away I50 Zone and Home/Away Inside F50 but keeps real Inside 50 stats", () => {
+    const e = [
+      ev(1, 100, "Home I50 Zone", "inside50home"),
+      ev(2, 110, "Away I50 Zone", "inside50away"),
+      ev(3, 120, "Home Inside F50", "inside50home"),
+      ev(4, 130, "Away Inside F50", "inside50away"),
+      ev(5, 140, "Deep I50", "deepinside50"),
+      ev(6, 150, "Shallow I50", "shallowinside50"),
+      ev(7, 160, "Inside 50", "Inside50"),
+    ];
+    expect(toInstances(aflReport(e)).map((x) => x.stat)).toEqual(["Deep I50", "Shallow I50", "Inside 50"]);
+  });
+});
+
+describe("AFL Kick In pairing (TEMPORARY 30s rule)", () => {
+  const other = { playerName: "Other", playerNumber: 7, playerUid: 99 };
+  const run = (masterT: number, analystT: number, analystExtra: Partial<JsonEvent> = {}) => {
+    const m = toInstances(aflReport([ev(1, masterT, "Kick In", "kickin")]));
+    const a = toInstances(aflReport([ev(2, analystT, "Kick In", "KickIn", analystExtra)]));
+    return compareInstances(m, a, 3).rows.map((r) => r.status);
+  };
+  it("pairs same player within 30s as exact", () => {
+    expect(run(597, 580)).toEqual(["exact"]);
+    expect(run(1065, 1061)).toEqual(["exact"]);
+  });
+  it("pairs a different player within 30s as Wrong player", () => {
+    expect(run(597, 580, other)).toEqual(["wrong_player"]);
+    expect(run(6871, 6862, other)).toEqual(["wrong_player"]);
+  });
+  it("does not pair beyond 30s (same or different player)", () => {
+    expect(run(597, 560).sort()).toEqual(["extra", "missed"]);
+    expect(run(597, 560, other).sort()).toEqual(["extra", "missed"]);
+  });
+  it("does not widen the tolerance for other stats", () => {
+    const m = toInstances(aflReport([ev(1, 597, "Effective Kick", "kick")]));
+    const a = toInstances(aflReport([ev(2, 580, "Effective Kick", "KickEffective")]));
+    expect(compareInstances(m, a, 3).rows.map((r) => r.status).sort()).toEqual(["extra", "missed"]);
+  });
+});

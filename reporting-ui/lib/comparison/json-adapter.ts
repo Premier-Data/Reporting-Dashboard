@@ -324,6 +324,9 @@ const AFL_IGNORED_NAMES = new Set([
   // Inside-50 zone markers (user request): "Home Inside F50" / "Away Inside F50".
   "home inside f50",
   "away inside f50",
+  // Same zone markers when the feed names them "Home/Away I50 Zone".
+  "home i50 zone",
+  "away i50 zone",
 ]);
 
 /**

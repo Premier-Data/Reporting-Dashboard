@@ -12,7 +12,9 @@
 
 import {
   compareInstances,
+  isKickInStat,
   isQuarterMarkerStat,
+  KICK_IN_TOLERANCE,
   QUARTER_MARKER_TOLERANCE,
   type Instance,
 } from "./xml-compare";
@@ -118,7 +120,9 @@ export function pairedEdgeIds(
   const inBand = (i: Instance) => {
     const band = isQuarterMarkerStat(i.stat)
       ? Math.max(tolerance, QUARTER_MARKER_TOLERANCE)
-      : tolerance;
+      : isKickInStat(i.stat)
+        ? Math.max(tolerance, KICK_IN_TOLERANCE) // TEMPORARY Kick In rule
+        : tolerance;
     return (
       !inOverlap(i, window) &&
       i.mid >= window.start - band &&

@@ -653,6 +653,21 @@ export function isQuarterMarkerStat(stat: string): boolean {
 
 
 /**
+ * TEMPORARY RULE (user decision): an AFL Kick In from the master and one from
+ * the analyst on the same team within this many seconds are the same event and
+ * pair, whichever player is credited: same player grades Exact, a different
+ * player grades Wrong player. This holds even when further apart
+ * than the normal tolerance (pd-810-32710: master 09:57 vs analyst 09:40, both
+ * Tiwi Bombers #12). The user attributes the gap to a coding-platform error
+ * that will be fixed later; REMOVE this rule then. Applies to Kick In only; the
+ * global tolerance is unchanged.
+ */
+export const KICK_IN_TOLERANCE = 30;
+/** True for an AFL "Kick In" stat (used by the temporary KICK_IN_TOLERANCE rule). */
+export function isKickInStat(stat: string): boolean {
+  return normStat(stat) === "kick in";
+}
+/**
  * Stat preference map (per the analyst-provided comparison table). For each
  * MASTER stat, an ordered list of acceptable ANALYST stats (index 0 = same
  * stat = best). Two DIFFERENT stats are only comparable (can pair as
@@ -1268,8 +1283,18 @@ export function compareInstances(
       const a = analyst[ai];
       const delta = Math.abs(a.mid - m.mid);
       const marker = mMarker[mi];
-      const maxDelta =
+      let maxDelta =
         marker !== null && marker === aMarker[ai] ? markerTolerance : tolerance;
+      // TEMPORARY (see KICK_IN_TOLERANCE): Kick Ins on the same team pair within 30s.
+      if (
+        delta > maxDelta &&
+        delta <= KICK_IN_TOLERANCE &&
+        isKickInStat(m.stat) &&
+        isKickInStat(a.stat) &&
+        normTeam(m.team) === normTeam(a.team)
+      ) {
+        maxDelta = KICK_IN_TOLERANCE;
+      }
       if (delta > maxDelta) continue;
       const q = quality(m, a);
       if (q === 0) continue; // not a plausible match — skip
