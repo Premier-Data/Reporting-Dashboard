@@ -1,4 +1,4 @@
-﻿// Aussie Rules JSON feeds: name-only stat matching, Start Quarter, bounce timing.
+// Aussie Rules JSON feeds: name-only stat matching, Start Quarter, bounce timing.
 // Fixtures mirror pd-810-32710 (master codes are lower-case, e.g. "centrebounce";
 // analyst codes are Pascal-case, e.g. "CentreBounce"; statTypeName is shared).
 import { describe, it, expect } from "vitest";
@@ -9,6 +9,8 @@ import {
   type JsonEvent,
 } from "./json-adapter";
 import { compareInstances, codeTime } from "./xml-compare";
+import { filterToAccuracyCard } from "./accuracy-card";
+import { computeAflPlayerAccuracy } from "./afl-player-accuracy";
 
 const ev = (
   uid: number,
@@ -70,7 +72,7 @@ describe("AFL JSON adapter", () => {
   });
 
   it("keeps football (no quarter markers) code-driven", () => {
-    const r = { allStatistics: [ev(1, 10, "Pass", "ShortPassEffective")] };
+    const r = { allParticipants: [], allStatistics: [ev(1, 10, "Pass", "ShortPassEffective")] };
     const [i] = jsonEventsToInstances(r.allStatistics, jsonAdapterOptionsForReport(r));
     expect(i.stat).toBe("Short Passes Successful");
   });
@@ -109,5 +111,20 @@ describe("AFL JSON adapter", () => {
     );
     expect(i.mid).toBe(codeTime("Centre Bounce", 100, 110));
     expect(i.mid).toBe(106);
+  });
+
+  it("football native feed keeps the bounce lead-in (rule is AFL name-mode only)", () => {
+    const [i] = jsonEventsToInstances([ev(1, 100, "Ball Up", "BallUp")], {});
+    expect(i.mid).toBe(codeTime(i.stat.trim(), 100, 100));
+  });
+
+  it("accuracy card grades name-only AFL instances from differing-code master/analyst", () => {
+    const master = toInstances(aflReport([ev(1, 100, "Goal", "goal"), ev(2, 200, "Pressure Act", "pressureact")]));
+    const analyst = toInstances(aflReport([ev(3, 101, "Goal", "Goal"), ev(4, 200, "Pressure Act", "PressureAct")]));
+    const m = filterToAccuracyCard(master, "afl", "scoring");
+    const a = filterToAccuracyCard(analyst, "afl", "scoring");
+    expect(m.map((i) => i.stat)).toEqual(["Goal"]);
+    const pa = computeAflPlayerAccuracy(compareInstances(m, a, 3).rows);
+    expect(pa.scoring.pct).toBe(1);
   });
 });

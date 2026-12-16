@@ -370,7 +370,7 @@ export function jsonEventsToInstances(
     // round-trips to the XML's code time.
     const mid =
       opts.timeSemantics === "code-time" ||
-      (windowEnd === null && isBounceStat(stat))
+      (nameOnly && windowEnd === null && isBounceStat(stat))
         ? adjustedStart
         : codeTime(stat.trim(), adjustedStart, end);
 
