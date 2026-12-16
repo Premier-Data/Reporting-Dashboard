@@ -302,6 +302,19 @@ function eventEndTime(ev: JsonEvent, opts: JsonAdapterOptions, start: number): n
  * would push offset stats (corners, turnovers…) out of tolerance
  * against the master XML.
  */
+// AFL master exports write some goals as statTypeName "Shot" with statTypeCode
+// "Goal"; the analyst writes them as "Goal". In name mode that one combination
+// is a Goal (user decision). Other Shot/code combinations are left alone.
+function aflStatName(ev: JsonEvent): string {
+  const name = ev.statTypeName ?? "";
+  if (
+    name.trim().toLowerCase() === "shot" &&
+    (ev.statTypeCode ?? "").trim().toLowerCase() === "goal"
+  )
+    return "Goal";
+  return name;
+}
+
 export function jsonEventsToInstances(
   events: JsonEvent[],
   opts: JsonAdapterOptions = {}
@@ -322,7 +335,7 @@ export function jsonEventsToInstances(
         ev.quarter ?? "",
         ev.relativeTime,
         ev.endRelativeTime ?? "",
-        (ev.statTypeName ?? "").trim().toLowerCase(),
+        aflStatName(ev).trim().toLowerCase(),
         (ev.teamName ?? "").trim().toLowerCase(),
         ev.playerUid ?? "",
         (ev.playerName ?? "").trim().toLowerCase(),
@@ -333,7 +346,7 @@ export function jsonEventsToInstances(
     }
     if (
       nameOnly
-        ? isExcludedStatLabel(ev.statTypeName)
+        ? isExcludedStatLabel(aflStatName(ev))
         : isExcludedStatLabel(ev.statTypeCode, ev.statTypeName)
     )
       continue;
@@ -344,7 +357,7 @@ export function jsonEventsToInstances(
     const stat = opts.mapStatName
       ? opts.mapStatName(ev.statTypeName, ev.statTypeCode)
       : nameOnly
-        ? (ev.statTypeName ?? "")
+        ? aflStatName(ev)
         : defaultMapStatName(ev.statTypeName, ev.statTypeCode);
     const category = opts.mapCategory
       ? opts.mapCategory(ev, stat)

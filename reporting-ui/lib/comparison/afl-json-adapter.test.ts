@@ -61,7 +61,7 @@ describe("AFL JSON adapter", () => {
 
   it("ignores statTypeCode when the name is the same but the code would map elsewhere", () => {
     // Code "Clearance"/"Goal" are football-map codes; name-only keeps the name.
-    const [i] = toInstances(aflReport([ev(1, 50, "Shot", "Goal")]));
+    const [i] = toInstances(aflReport([ev(1, 50, "Shot", "Clearance")]));
     expect(i.stat).toBe("Shot");
   });
 
@@ -235,7 +235,24 @@ describe("AFL JSON adapter", () => {
     expect(r.summary.exact).toBe(0);
   });
 
-  it("accuracy card grades name-only AFL instances from differing-code master/analyst", () => {
+  it("master Shot with statTypeCode Goal is a Goal and pairs Exact with the analyst Goal", () => {
+    const master = toInstances(aflReport([ev(58, 203, "Shot", "Goal", { playerName: "Robert Warrell", playerNumber: 31 })]));
+    const analyst = toInstances(aflReport([ev(64, 203, "Goal", "Goal", { playerName: "Robert Warrell", playerNumber: 31 })]));
+    expect(master.map((i) => i.stat)).toEqual(["Goal"]);
+    const r = compareInstances(master, analyst, 3);
+    expect(r.summary.exact).toBe(1);
+    expect(r.summary.wrongStat).toBe(0);
+  });
+  it("only Shot with code Goal becomes Goal: Behind, Shot in Play and Shot with other codes keep their name", () => {
+    const m = toInstances(
+      aflReport([
+        ev(1, 100, "Behind", "behind"),
+        ev(2, 200, "Shot in Play", "shotinplay"),
+        ev(3, 300, "Shot", "Behind"),
+      ])
+    );
+    expect(m.map((i) => i.stat)).toEqual(["Behind", "Shot in Play", "Shot"]);
+  });  it("accuracy card grades name-only AFL instances from differing-code master/analyst", () => {
     const master = toInstances(aflReport([ev(1, 100, "Goal", "goal"), ev(2, 200, "Pressure Act", "pressureact")]));
     const analyst = toInstances(aflReport([ev(3, 101, "Goal", "Goal"), ev(4, 200, "Pressure Act", "PressureAct")]));
     const m = filterToAccuracyCard(master, "afl", "scoring");
