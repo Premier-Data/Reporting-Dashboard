@@ -626,12 +626,31 @@ const EVENT_STAT_KEYWORDS = [
   "throw-in",
   "boundary throw", // "Boundary Throws" = boundary throw-in
   "throw", // catch-all for throw variants (boundary throws, throw ins)
+  // AFL quarter markers: game-flow, not a player's action (the master codes
+  // them with no team, the analyst against a team).
+  "start quarter",
+  "end quarter",
 ];
 
 function isEventStat(stat: string): boolean {
   const s = normStat(stat);
   return EVENT_STAT_KEYWORDS.some((k) => s.includes(k));
 }
+
+/**
+ * Pairing window (seconds) for AFL quarter markers. There is one Start/End
+ * Quarter per quarter, so two coders' markers seconds apart are the same
+ * event (pd-810-32710 Q1: master 175s, analyst 180s) even when the gap exceeds
+ * the normal tolerance. Applies only when BOTH sides are quarter markers.
+ */
+export const QUARTER_MARKER_TOLERANCE = 30;
+
+/** True for an AFL "Start Quarter" / "End Quarter" marker stat. */
+export function isQuarterMarkerStat(stat: string): boolean {
+  const s = normStat(stat);
+  return s === "start quarter" || s === "end quarter";
+}
+
 
 /**
  * Stat preference map (per the analyst-provided comparison table). For each
@@ -1236,12 +1255,22 @@ export function compareInstances(
     delta: number;
   };
   const candidates: Candidate[] = [];
+  // Quarter markers pair within a wider window (both sides must be the same
+  // marker). Precomputed so the pair loop stays cheap.
+  const markerOf = (i: Instance) =>
+    isQuarterMarkerStat(i.stat) ? normStat(i.stat) : null;
+  const mMarker = master.map(markerOf);
+  const aMarker = analyst.map(markerOf);
+  const markerTolerance = Math.max(tolerance, QUARTER_MARKER_TOLERANCE);
   for (let mi = 0; mi < master.length; mi++) {
     const m = master[mi];
     for (let ai = 0; ai < analyst.length; ai++) {
       const a = analyst[ai];
       const delta = Math.abs(a.mid - m.mid);
-      if (delta > tolerance) continue;
+      const marker = mMarker[mi];
+      const maxDelta =
+        marker !== null && marker === aMarker[ai] ? markerTolerance : tolerance;
+      if (delta > maxDelta) continue;
       const q = quality(m, a);
       if (q === 0) continue; // not a plausible match — skip
       candidates.push({ mi, ai, q, fam: familyScore(m, a), delta });

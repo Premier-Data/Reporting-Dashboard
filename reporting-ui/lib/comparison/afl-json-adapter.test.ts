@@ -11,6 +11,7 @@ import {
 import { compareInstances, codeTime } from "./xml-compare";
 import { filterToAccuracyCard } from "./accuracy-card";
 import { computeAflPlayerAccuracy } from "./afl-player-accuracy";
+import { scopeToOverlapPaired } from "./overlap-window";
 
 const ev = (
   uid: number,
@@ -116,6 +117,92 @@ describe("AFL JSON adapter", () => {
   it("football native feed keeps the bounce lead-in (rule is AFL name-mode only)", () => {
     const [i] = jsonEventsToInstances([ev(1, 100, "Ball Up", "BallUp")], {});
     expect(i.mid).toBe(codeTime(i.stat.trim(), 100, 100));
+  });
+
+  // pd-810-32710 master rows 43/44 and 45/46: one action exported once per
+  // statTypeCode with the same statTypeName, time, team and player.
+  it("collapses master rows that share statTypeName but differ by statTypeCode into one event", () => {
+    const master = toInstances(
+      aflReport([
+        ev(43, 190, "Effective Handball", "handballeffective", { playerName: "Clay Shadforth", playerNumber: 41, playerUid: 216288 }),
+        ev(44, 190, "Effective Handball", "handball", { playerName: "Clay Shadforth", playerNumber: 41, playerUid: 216288 }),
+        ev(45, 193, "Shallow I50", "shallowinside50", { playerName: "Mitchell Jorgensen", playerNumber: 19, playerUid: 213809 }),
+        ev(46, 193, "Shallow I50", "inside50", { playerName: "Mitchell Jorgensen", playerNumber: 19, playerUid: 213809 }),
+      ])
+    );
+    expect(master.map((i) => i.stat)).toEqual(["Effective Handball", "Shallow I50"]);
+    const analyst = toInstances(
+      aflReport([
+        ev(54, 190, "Effective Handball", "HandballEffective", { playerName: "Clay Shadforth", playerNumber: 41, playerUid: 216288 }),
+        ev(57, 195, "Shallow I50", "ShallowInside50", { playerName: "Mitchell Jorgensen", playerNumber: 19, playerUid: 213809 }),
+      ])
+    );
+    const r = compareInstances(master, analyst, 3);
+    expect(r.summary.exact).toBe(2);
+    expect(r.summary.missed).toBe(0);
+    expect(r.rows).toHaveLength(2);
+  });
+
+  it("collapses a team-level master row exported twice with the same code (Away Half)", () => {
+    const team = { teamName: "Palmerston Magpies", teamUid: 10224, playerName: undefined, playerNumber: undefined, playerUid: 0 };
+    const master = toInstances(
+      aflReport([ev(34, 183, "Away Half", "backhalf", team), ev(35, 183, "Away Half", "backhalf", team)])
+    );
+    expect(master).toHaveLength(1);
+  });
+
+  it("keeps separate events of the same statTypeName for different players or times", () => {
+    const master = toInstances(
+      aflReport([
+        ev(1, 186, "Effective Handball", "handball", { playerNumber: 21, playerUid: 1 }),
+        ev(2, 186, "Effective Handball", "handball", { playerNumber: 22, playerUid: 2 }),
+        ev(3, 187, "Effective Handball", "handball", { playerNumber: 22, playerUid: 2 }),
+      ])
+    );
+    expect(master).toHaveLength(3);
+  });
+
+  it("football (code mode) does not collapse same-name rows", () => {
+    const evs = [ev(1, 10, "Pass", "ShortPassEffective"), ev(2, 10, "Pass", "LongPassEffective")];
+    expect(jsonEventsToInstances(evs, {})).toHaveLength(2);
+  });
+
+  it("pairs master Start Quarter (175s, no team) with analyst Start Quarter (180s, Waratah) as exact", () => {
+    const master = toInstances(aflReport([ev(31, 175, "Start Quarter", "startquarter", { teamName: "", playerName: undefined, playerNumber: undefined, playerUid: 0 })]));
+    const analyst = toInstances(aflReport([ev(46, 180, "Start Quarter", "StartQuarter", { playerName: undefined, playerNumber: undefined, playerUid: 0 })]));
+    const r = compareInstances(master, analyst, 3);
+    expect(r.summary.exact).toBe(1);
+    expect(r.summary.extra).toBe(0);
+  });
+
+  it("keeps the master Start Quarter just before the analyst's overlap window", () => {
+    const noPlayer = { playerName: undefined, playerNumber: undefined, playerUid: 0 };
+    const master = toInstances(
+      aflReport([
+        ev(31, 175, "Start Quarter", "startquarter", { teamName: "", ...noPlayer }),
+        ev(32, 182, "Centre Bounce", "centrebounce", { teamName: "", ...noPlayer }),
+        ev(40, 186, "Effective Handball", "handball"),
+      ])
+    );
+    const analyst = toInstances(
+      aflReport([
+        ev(46, 180, "Start Quarter", "StartQuarter", noPlayer),
+        ev(47, 183, "Centre Bounce", "CentreBounce", noPlayer),
+        ev(52, 186, "Effective Handball", "HandballEffective"),
+      ])
+    );
+    const scoped = scopeToOverlapPaired(master, analyst, 3);
+    expect(scoped.master.map((i) => i.stat)).toContain("Start Quarter");
+    const r = compareInstances(scoped.master, scoped.analyst, 3);
+    expect(r.summary.exact).toBe(3);
+    expect(r.summary.extra).toBe(0);
+  });
+
+  it("the wider quarter-marker window does not apply to other stats", () => {
+    const master = toInstances(aflReport([ev(1, 175, "Effective Kick", "kick")]));
+    const analyst = toInstances(aflReport([ev(2, 180, "Effective Kick", "KickEffective")]));
+    const r = compareInstances(master, analyst, 3);
+    expect(r.summary.exact).toBe(0);
   });
 
   it("accuracy card grades name-only AFL instances from differing-code master/analyst", () => {

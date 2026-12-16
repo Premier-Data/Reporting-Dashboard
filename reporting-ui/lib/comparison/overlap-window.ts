@@ -10,7 +10,12 @@
 // paired-edge extension (pairedEdgeIds) also runs the pure compareInstances
 // matcher, so call it on already-canonicalised sets.
 
-import { compareInstances, type Instance } from "./xml-compare";
+import {
+  compareInstances,
+  isQuarterMarkerStat,
+  QUARTER_MARKER_TOLERANCE,
+  type Instance,
+} from "./xml-compare";
 
 export type OverlapWindow = {
   start: number;
@@ -108,10 +113,18 @@ export function pairedEdgeIds(
   const window = deriveOverlapWindow(master, analyst);
   if (!window || !(tolerance > 0)) return none;
 
-  const inBand = (i: Instance) =>
-    !inOverlap(i, window) &&
-    i.mid >= window.start - tolerance &&
-    i.mid <= window.end + tolerance;
+  // Quarter markers pair across a wider gap (see QUARTER_MARKER_TOLERANCE), so
+  // their edge band is widened to match.
+  const inBand = (i: Instance) => {
+    const band = isQuarterMarkerStat(i.stat)
+      ? Math.max(tolerance, QUARTER_MARKER_TOLERANCE)
+      : tolerance;
+    return (
+      !inOverlap(i, window) &&
+      i.mid >= window.start - band &&
+      i.mid <= window.end + band
+    );
+  };
   const mEdge = master.filter(inBand);
   const aEdge = analyst.filter(inBand);
   if (mEdge.length === 0 && aEdge.length === 0) return none;

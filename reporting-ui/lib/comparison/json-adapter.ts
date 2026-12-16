@@ -307,11 +307,30 @@ export function jsonEventsToInstances(
   opts: JsonAdapterOptions = {}
 ): Instance[] {
   const instances: Instance[] = [];
+  // Name mode: AFL master exports write one action as several rows that share
+  // the statTypeName and differ only by statTypeCode (e.g. "handball" +
+  // "handballeffective", both "Effective Handball"; sometimes the same code
+  // twice). Only statTypeName identifies the stat, so those rows are one event.
+  const seenNameEvents = new Set<string>();
 
   for (const ev of events) {
     // Exclude non-action markers (substitutions, Start/End Half, pitch zones)
     // from every comparison timeline so they never count toward accuracy.
     const nameOnly = opts.statSource === "name";
+    if (nameOnly) {
+      const key = [
+        ev.quarter ?? "",
+        ev.relativeTime,
+        ev.endRelativeTime ?? "",
+        (ev.statTypeName ?? "").trim().toLowerCase(),
+        (ev.teamName ?? "").trim().toLowerCase(),
+        ev.playerUid ?? "",
+        (ev.playerName ?? "").trim().toLowerCase(),
+        ev.playerNumber ?? "",
+      ].join("|");
+      if (seenNameEvents.has(key)) continue;
+      seenNameEvents.add(key);
+    }
     if (
       nameOnly
         ? isExcludedStatLabel(ev.statTypeName)
