@@ -170,6 +170,9 @@ describe("AFL JSON adapter", () => {
   it("pairs master Start Quarter (175s, no team) with analyst Start Quarter (180s, Waratah) as exact", () => {
     const master = toInstances(aflReport([ev(31, 175, "Start Quarter", "startquarter", { teamName: "", playerName: undefined, playerNumber: undefined, playerUid: 0 })]));
     const analyst = toInstances(aflReport([ev(46, 180, "Start Quarter", "StartQuarter", { playerName: undefined, playerNumber: undefined, playerUid: 0 })]));
+    // Decision: Master keeps its real file time (175s = 02:55); it is not shifted to the analyst's 180s.
+    expect(master[0].mid).toBe(175);
+    expect(analyst[0].mid).toBe(180);
     const r = compareInstances(master, analyst, 3);
     expect(r.summary.exact).toBe(1);
     expect(r.summary.extra).toBe(0);
