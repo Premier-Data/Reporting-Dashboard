@@ -307,13 +307,33 @@ function eventEndTime(ev: JsonEvent, opts: JsonAdapterOptions, start: number): n
 // is a Goal (user decision). Other Shot/code combinations are left alone.
 function aflStatName(ev: JsonEvent): string {
   const name = ev.statTypeName ?? "";
-  if (
-    name.trim().toLowerCase() === "shot" &&
-    (ev.statTypeCode ?? "").trim().toLowerCase() === "goal"
-  )
+  const lower = name.trim().toLowerCase();
+  if (lower === "shot" && (ev.statTypeCode ?? "").trim().toLowerCase() === "goal")
     return "Goal";
+  // User-decided AFL equivalences (name mode only). Each side is renamed to one
+  // shared label so the normal exact / wrong-player / wrong-team logic applies.
+  // Any "Rebound 50" name (Shallow, Deep, plain) is one stat.
+  if (lower.includes("rebound 50")) return "Rebound 50";
+  // Analyst "Player Turnover" is the master's "Turnover" (player still checked).
+  if (lower === "player turnover") return "Turnover";
+  if (lower === "boundary throw") return "Throw In";
+  if (lower === "tackle eff.") return "Tackle Eff";
+  // Free kicks: analyst names them "For - <desc>" / "Against - <desc>" with a
+  // Free* code; the master names them "<desc>". Compare on the description.
+  if (/^free/i.test((ev.statTypeCode ?? "").trim())) {
+    const m = /^(?:for|against)\s*-\s*(.+)$/i.exec(name.trim());
+    if (m) return m[1].trim();
+  }
   return name;
 }
+
+// AFL half-zone markers: ignored on both sides (never instances) in name mode.
+const AFL_IGNORED_NAMES = new Set([
+  "home half",
+  "away half",
+  "home half zone",
+  "away half zone",
+]);
 
 export function jsonEventsToInstances(
   events: JsonEvent[],
@@ -346,7 +366,8 @@ export function jsonEventsToInstances(
     }
     if (
       nameOnly
-        ? isExcludedStatLabel(aflStatName(ev))
+        ? isExcludedStatLabel(aflStatName(ev)) ||
+          AFL_IGNORED_NAMES.has((ev.statTypeName ?? "").trim().toLowerCase())
         : isExcludedStatLabel(ev.statTypeCode, ev.statTypeName)
     )
       continue;

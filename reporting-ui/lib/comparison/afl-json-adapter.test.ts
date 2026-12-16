@@ -143,10 +143,10 @@ describe("AFL JSON adapter", () => {
     expect(r.rows).toHaveLength(2);
   });
 
-  it("collapses a team-level master row exported twice with the same code (Away Half)", () => {
+  it("collapses a team-level master row exported twice with the same code (Away Inside F50)", () => {
     const team = { teamName: "Palmerston Magpies", teamUid: 10224, playerName: undefined, playerNumber: undefined, playerUid: 0 };
     const master = toInstances(
-      aflReport([ev(34, 183, "Away Half", "backhalf", team), ev(35, 183, "Away Half", "backhalf", team)])
+      aflReport([ev(34, 183, "Away Inside F50", "inside50home", team), ev(35, 183, "Away Inside F50", "inside50home", team)])
     );
     expect(master).toHaveLength(1);
   });
@@ -260,5 +260,47 @@ describe("AFL JSON adapter", () => {
     expect(m.map((i) => i.stat)).toEqual(["Goal"]);
     const pa = computeAflPlayerAccuracy(compareInstances(m, a, 3).rows);
     expect(pa.scoring.pct).toBe(1);
+  });
+});
+
+describe("AFL comparison rules (user decisions)", () => {
+  const status = (m: JsonEvent[], a: JsonEvent[]) =>
+    compareInstances(toInstances(aflReport(m)), toInstances(aflReport(a)), 3).rows.map((r) => r.status);
+  const other = { playerName: "Other Player", playerNumber: 9, playerUid: 999 };
+
+  it("treats any Rebound 50 variant pairing as Exact", () => {
+    for (const [mn, an] of [
+      ["Rebound 50 - Deep", "Rebound 50"],
+      ["Rebound 50 - Shallow", "Rebound 50"],
+      ["Rebound 50 - Shallow", "Rebound 50 - Deep"],
+    ])
+      expect(status([ev(1, 100, mn, "rebound50")], [ev(2, 100, an, "Rebound50")])).toEqual(["exact"]);
+  });
+
+  it("ignores Home/Away Half (and Zone) on both sides", () => {
+    const names = ["Home Half", "Away Half", "Home Half Zone", "Away Half Zone"];
+    const m = names.map((n, i) => ev(i + 1, 100 + i, n, "backhalf"));
+    const a = names.map((n, i) => ev(i + 10, 100 + i, n, "backhalf"));
+    expect(toInstances(aflReport(m))).toEqual([]);
+    expect(status([...m, ev(30, 200, "Turnover", "turnover")], [...a])).toEqual(["missed"]);
+  });
+
+  it("pairs master Turnover with analyst Player Turnover for the same player, else Wrong player", () => {
+    expect(status([ev(1, 100, "Turnover", "turnover")], [ev(2, 100, "Player Turnover", "Turnover")])).toEqual(["exact"]);
+    expect(status([ev(1, 100, "Turnover", "turnover")], [ev(2, 100, "Player Turnover", "Turnover", other)])).toEqual(["wrong_player"]);
+  });
+
+  it("treats Boundary Throw as Throw In and Tackle Eff. as Tackle Eff", () => {
+    const np = { playerName: undefined, playerNumber: undefined, playerUid: 0 };
+    expect(status([ev(1, 100, "Boundary Throw", "boundarythrow", np)], [ev(2, 100, "Throw In", "ThrowIn", np)])).toEqual(["exact"]);
+    expect(status([ev(1, 100, "Tackle Eff", "TackleEffective")], [ev(2, 100, "Tackle Eff.", "TackleEffective")])).toEqual(["exact"]);
+  });
+
+  it("pairs Free For/Against - <desc> with the master name when the description matches", () => {
+    const m = (n: string) => [ev(1, 100, n, "free_holdingtheball")];
+    expect(status(m("Holding the ball"), [ev(2, 100, "For - Holding the Ball", "Free_HoldingTheBall")])).toEqual(["exact"]);
+    expect(status(m("Holding the ball"), [ev(2, 100, "Against - Holding the Ball", "Free_HoldingTheBall")])).toEqual(["exact"]);
+    expect(status(m("Holding the ball"), [ev(2, 100, "For - Holding the Ball", "Free_HoldingTheBall", other)])).toEqual(["wrong_player"]);
+    expect(status(m("Holding the ball"), [ev(2, 100, "For - Holding the Man", "Free_HoldingTheMan")])).toEqual(["wrong_stat"]);
   });
 });
