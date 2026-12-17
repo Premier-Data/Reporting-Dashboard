@@ -148,7 +148,11 @@ export function isAflReport(report: unknown): boolean {
   // serializeInstancesToJson cannot carry the quarter starts (an Instance has
   // none), so it tags an AFL timeline with sport: "afl" instead.
   if (r.sport === "afl") return true;
-  return ["q1Start", "q2Start", "q3Start", "q4Start"].some((k) => k in r);
+  // Football feeds also carry q1Start..q4Start (two halves, q3/q4 = 0), so
+  // presence alone is not enough: AFL has a third or fourth quarter start.
+  return ["q3Start", "q4Start"].some(
+    (k) => typeof r[k] === "number" && (r[k] as number) > 0
+  );
 }
 
 /**
@@ -421,28 +425,13 @@ export function jsonEventsToInstances(
     // XML uses, so anything that re-derives fields from `code` stays valid.
     const code = buildCode(team, playerNumber, playerRaw);
 
-    // No lead/lag window in the feed: end == start. Derive the code-time the
-    // same way the XML side does so both align (offsets applied identically).
-    // When timeSemantics is "code-time", relativeTime IS already the code time
-    // (some feeds provide the true moment), so use it directly as mid.
-    // A "Download JSON" from this app carries endRelativeTime, which restores the XML window so the
-    // code time equals the XML's. Native feeds have no end: end == start, as before.
+    // A "Download JSON" from this app carries endRelativeTime (the XML window);
+    // native feeds have no end, so end == start.
     const windowEnd = eventEndTime(ev, opts, adjustedStart);
     const end = windowEnd ?? adjustedStart;
-    // AFL name mode: the xml-compare lead-in offsets (centre bounce +6s, around
-    // ground +9s, kick in +6s, kicks/marks +5s, turnover +7s, behind +30s, ...)
-    // exist for SportsCode XML windows, where <start> precedes the action. A
-    // native AFL feed's relativeTime is already the moment of the action (no
-    // window), so adding them displayed every such stat late. With no window
-    // in the feed every stat shows at its file time. Only a feed that carries
-    // its own window (this app's Download JSON) keeps codeTime() so it
-    // round-trips to the XML's code time. A zero-width window (end == start) is
-    // a native event re-serialized by this app, so it keeps its file time too.
-    const mid =
-      opts.timeSemantics === "code-time" ||
-      (nameOnly && (windowEnd === null || windowEnd === adjustedStart))
-        ? adjustedStart
-        : codeTime(stat.trim(), adjustedStart, end);
+    // Raw time: every stat is shown and matched at its file time (codeTime()
+    // applies no offsets), so any needed offset is visible on the timeline.
+    const mid = codeTime(stat.trim(), adjustedStart, end);
     instances.push({
       id: String(ev.uid ?? crypto.randomUUID()),
       start: adjustedStart,

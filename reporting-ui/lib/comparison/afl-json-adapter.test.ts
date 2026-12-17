@@ -107,13 +107,13 @@ describe("AFL JSON adapter", () => {
     expect(i.mid).toBe(425);
   });
 
-  it("still applies the bounce lead-in when the feed carries its own window (XML round-trip)", () => {
+  it("shows the raw start time even when the feed carries its own window (no lead-in offset)", () => {
     const [i] = jsonEventsToInstances(
       [ev(1, 100, "Centre Bounce", "CentreBounce", { endRelativeTime: 110 })],
       { statSource: "name" }
     );
     expect(i.mid).toBe(codeTime("Centre Bounce", 100, 110));
-    expect(i.mid).toBe(106);
+    expect(i.mid).toBe(100);
   });
 
   it("football native feed keeps the bounce lead-in (rule is AFL name-mode only)", () => {
