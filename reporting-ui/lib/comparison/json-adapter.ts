@@ -148,10 +148,24 @@ export function isAflReport(report: unknown): boolean {
   // serializeInstancesToJson cannot carry the quarter starts (an Instance has
   // none), so it tags an AFL timeline with sport: "afl" instead.
   if (r.sport === "afl") return true;
+  const keys = ["q1Start", "q2Start", "q3Start", "q4Start"];
+  if (!keys.some((k) => k in r)) return false;
   // Football feeds also carry q1Start..q4Start (two halves, q3/q4 = 0), so
   // presence alone is not enough: AFL has a third or fourth quarter start.
-  return ["q3Start", "q4Start"].some(
-    (k) => typeof r[k] === "number" && (r[k] as number) > 0
+  if (
+    ["q3Start", "q4Start"].some(
+      (k) => typeof r[k] === "number" && (r[k] as number) > 0
+    )
+  )
+    return true;
+  // Some AFL fixture reports (e.g. Reports32710.json) write every quarter start
+  // as 0, so fall back to the stat names (Handball, Mark, Hit Out... vs Pass,
+  // Cross, Corner...).
+  const events = Array.isArray(r.allStatistics) ? (r.allStatistics as JsonEvent[]) : [];
+  return (
+    detectSportFromInstances(
+      events.map((e) => ({ stat: e.statTypeName ?? "", category: "" }) as Instance)
+    ) === "afl"
   );
 }
 

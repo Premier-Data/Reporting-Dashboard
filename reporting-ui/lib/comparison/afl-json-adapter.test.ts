@@ -52,6 +52,31 @@ describe("AFL JSON adapter", () => {
     expect(isAflReport(aflReport([]))).toBe(true);
     expect(isAflReport({ allStatistics: [] })).toBe(false);
   });
+  it("detects an AFL report whose quarter starts are all 0 (Reports32710.json) by its stat names", () => {
+    const zeroQuarters = { q1Start: 0, q2Start: 0, q3Start: 0, q4Start: 0 };
+    const afl = {
+      ...zeroQuarters,
+      allParticipants: [],
+      allStatistics: [
+        ev(1, 100, "Effective Handball", "HandballEffective"),
+        ev(2, 110, "Uncontested Mark", "MarkUncontested"),
+        ev(3, 120, "Hit Out", "HitOut"),
+      ],
+    };
+    expect(isAflReport(afl)).toBe(true);
+    // Name mode: one row per statTypeName, so the master's code is not the label.
+    expect(jsonEventsToInstances(afl.allStatistics, jsonAdapterOptionsForReport(afl)).map((i) => i.stat))
+      .toEqual(["Effective Handball", "Uncontested Mark", "Hit Out"]);
+    const football = {
+      ...zeroQuarters,
+      allStatistics: [
+        ev(1, 100, "Short Pass Successful", "ShortPassEffective"),
+        ev(2, 110, "Corner", "Corner"),
+        ev(3, 120, "Cross Successful", "CrossEffective"),
+      ],
+    };
+    expect(isAflReport(football)).toBe(false);
+  });
 
   it("matches on statTypeName only: differing statTypeCode does not change the stat", () => {
     const master = toInstances(
