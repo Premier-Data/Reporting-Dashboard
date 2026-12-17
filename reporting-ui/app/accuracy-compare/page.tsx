@@ -1943,6 +1943,31 @@ function AccuracyCompareInner() {
       return;
     }
 
+    // Switching from one saved check to a different one (same page, only the
+    // ?check= param changed): drop everything the previous check left in
+    // state first, so fields the new check doesn't set can't leak through.
+    if (
+      loadedCheckIdRef.current != null &&
+      loadedCheckIdRef.current !== Number(checkId)
+    ) {
+      setMaster(null);
+      setAnalyst(null);
+      setLoadedCheckId(null);
+      loadedCheckIdRef.current = null;
+      setLoadedCheckMeta(null);
+      setCheckAnalystName(null);
+      setDisputes([]);
+      setMatchLabel("");
+      setLabelEdited(false);
+      setCheckCategoryEdited(false);
+      setGradedAnalyst("");
+      masterAnalystLockedRef.current = false;
+      setMasterAnalyst("");
+      setVideoUrl("");
+      autoFilledVideoFromMasterRef.current = false;
+      setVideoOpen(false);
+      setPlayerMeta(PLAYER_CLOSED);
+    }
     // Mark this check id as loaded up-front so a re-render mid-fetch doesn't
     // start a second load of the same check.
     loadedFromUrlRef.current = checkId;
