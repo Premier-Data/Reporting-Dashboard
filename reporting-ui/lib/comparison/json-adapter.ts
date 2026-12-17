@@ -330,6 +330,18 @@ function aflStatName(ev: JsonEvent): string {
   if (lower === "player turnover") return "Turnover";
   if (lower === "boundary throw") return "Throw In";
   if (lower === "tackle eff.") return "Tackle Eff";
+  if (lower === "tackle ineff.") return "Tackle Ineff";
+  // Hit Out, HitOut and Hit Out to Advantage are one stat.
+  if (lower === "hit out" || lower === "hitout" || lower === "hit out to advantage")
+    return "Hit Out";
+  // Out of Bounds and Out on (the) Full are one stat.
+  if (lower === "out of bounds" || lower === "out on full" || lower === "out on the full")
+    return "Out on the Full";
+  // Contested/Uncontested Mark and Mark i50 Deep/Shallow are one stat each:
+  // same player is Exact, a different player is Wrong player (never Wrong stat).
+  if (lower === "contested mark" || lower === "uncontested mark")
+    return "Contested/Uncontested Mark";
+  if (/^mark i50\s*-\s*(?:deep|shallow)$/.test(lower)) return "Mark i50 - Deep/Shallow";
   // Loose Ball Get and Hard Ball Get are one stat (player still checked).
   if (lower === "loose ball get" || lower === "hard ball get") return "Loose/Hard Ball Get";
   // Free kicks: analyst names them "For - <desc>" / "Against - <desc>" with a

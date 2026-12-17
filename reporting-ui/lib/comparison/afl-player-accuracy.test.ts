@@ -67,8 +67,7 @@ describe("AFL player accuracy — group membership", () => {
       "Ineffective Tackle": "Tackles Ineff",
       "Shallow Rebound": "Rebound 50s - Shallow",
       "Deep Rebound": "Rebound 50s - Deep",
-      "Shallow i50 Mark": "Marks i50 - Shallow",
-      "Deep i50 Mark": "Marks i50 - Deep",
+      "Mark i50 Deep/Shallow": "Mark i50 - Deep",
     };
 
     for (const g of groups) {
@@ -91,12 +90,12 @@ describe("AFL player accuracy — group membership", () => {
     }
   });
 
-  it("group sizes are 9/8/6/11/11", () => {
+  it("group sizes are 9/8/6/9/10", () => {
     expect(AFL_GROUPS.scoring.parts.length).toBe(9);
     expect(AFL_GROUPS.defence.parts.length).toBe(8);
     expect(AFL_GROUPS.possession.parts.length).toBe(6);
-    expect(AFL_GROUPS.disposals.parts.length).toBe(11);
-    expect(AFL_GROUPS.other.parts.length).toBe(11);
+    expect(AFL_GROUPS.disposals.parts.length).toBe(9);
+    expect(AFL_GROUPS.other.parts.length).toBe(10);
   });
 });
 
@@ -119,12 +118,11 @@ describe("AFL player accuracy — collision-safe routing", () => {
   it("i50 marks -> disposals, i50 -> scoring", () => {
     const acc = computeAflPlayerAccuracy([
       row(inst("Marks i50 - Shallow")),
-      row(inst("Marks i50 - Deep")),
+      row(inst("Mark i50 - Deep")),
       row(inst("Shallow I50")),
       row(inst("Deep I50")),
     ]);
-    expect(partMaster(acc.disposals, "Shallow i50 Mark")).toBe(1);
-    expect(partMaster(acc.disposals, "Deep i50 Mark")).toBe(1);
+    expect(partMaster(acc.disposals, "Mark i50 Deep/Shallow")).toBe(2);
     expect(partMaster(acc.scoring, "Shallow I50")).toBe(1);
     expect(partMaster(acc.scoring, "Deep I50")).toBe(1);
   });
@@ -167,13 +165,13 @@ describe("AFL player accuracy — collision-safe routing", () => {
     expect(partMaster(acc.possession, "Loose/Hard Ball Get")).toBe(3);
   });
 
-  it("hit out to advantage and hit out are distinct Other parts", () => {
+  it("hit out, HitOut and hit out to advantage are one Other part", () => {
     const acc = computeAflPlayerAccuracy([
       row(inst("Hit Out to Advantage")),
       row(inst("Hit Out")),
+      row(inst("HitOut")),
     ]);
-    expect(partMaster(acc.other, "Hit Out to Advantage")).toBe(1);
-    expect(partMaster(acc.other, "Hit Out")).toBe(1);
+    expect(partMaster(acc.other, "Hit Out")).toBe(3);
   });
 
   it("ineffective/effective tackle, kick, handball route distinctly", () => {
@@ -193,13 +191,12 @@ describe("AFL player accuracy — collision-safe routing", () => {
     expect(partMaster(acc.disposals, "Effective Handball")).toBe(1);
   });
 
-  it("uncontested mark vs contested mark land on distinct parts", () => {
+  it("uncontested mark and contested mark are one part", () => {
     const acc = computeAflPlayerAccuracy([
       row(inst("Uncontested Mark")),
       row(inst("Contested Mark")),
     ]);
-    expect(partMaster(acc.disposals, "Uncontested Mark")).toBe(1);
-    expect(partMaster(acc.disposals, "Contested Mark")).toBe(1);
+    expect(partMaster(acc.disposals, "Contested/Uncontested Mark")).toBe(2);
   });
 
   it("rushed behind -> rushedBehind, behind -> behind", () => {

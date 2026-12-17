@@ -66,7 +66,7 @@ describe("AFL JSON adapter", () => {
     expect(isAflReport(afl)).toBe(true);
     // Name mode: one row per statTypeName, so the master's code is not the label.
     expect(jsonEventsToInstances(afl.allStatistics, jsonAdapterOptionsForReport(afl)).map((i) => i.stat))
-      .toEqual(["Effective Handball", "Uncontested Mark", "Hit Out"]);
+      .toEqual(["Effective Handball", "Contested/Uncontested Mark", "Hit Out"]);
     const football = {
       ...zeroQuarters,
       allStatistics: [
@@ -373,7 +373,7 @@ describe("AFL display time and markers", () => {
     for (const x of inst) {
       expect(x.mid).toBe(x.start);
     }
-    expect(inst.find((x) => x.stat === "Uncontested Mark")!.mid).toBe(300);
+    expect(inst.find((x) => x.stat === "Contested/Uncontested Mark")!.mid).toBe(300);
   });
 
   it("ignores Home Inside F50 and Away Inside F50 on both sides", () => {

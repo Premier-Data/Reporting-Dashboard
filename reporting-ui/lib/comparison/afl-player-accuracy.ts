@@ -72,10 +72,8 @@ export function initAflCounts(): AflCounts {
     ineffectiveHandball: 0,
     handballReceive: 0,
     contestedMark: 0,
-    uncontestedMark: 0,
     interceptMark: 0,
-    shallowI50Mark: 0,
-    deepI50Mark: 0,
+    i50Mark: 0,
     // Other (11)
     aroundGroundBounce: 0,
     boundaryThrowIn: 0,
@@ -85,7 +83,6 @@ export function initAflCounts(): AflCounts {
     fiftyMPenalty: 0,
     outOnTheFull: 0,
     hitOut: 0,
-    hitOutToAdvantage: 0,
     ruckGather: 0,
     clearance: 0,
   };
@@ -101,10 +98,10 @@ export function bumpAfl(c: AflCounts, s: string): void {
   // i50 marks: real labels are "Marks i50 - Shallow" / "Marks i50 - Deep".
   // Match the full "marks i50" phrase + depth so they never collide with the
   // Scoring "Shallow I50" / "Deep I50" parts (which have no "marks"/"i50 -").
-  else if (s.includes("marks i50") && s.includes("shallow"))
-    c.shallowI50Mark += 1;
-  else if (s.includes("marks i50") && s.includes("deep")) c.deepI50Mark += 1;
-  else if (s.includes("uncontested mark")) c.uncontestedMark += 1; // before "contested mark"
+  // Deep and Shallow are one combined part ("Mark i50 - Deep/Shallow").
+  else if (/marks? i50/.test(s)) c.i50Mark += 1;
+  // Contested and Uncontested Mark are one combined part ("uncontested mark"
+  // also contains "contested mark").
   else if (s.includes("contested mark")) c.contestedMark += 1;
   // --- Specific bounces before bare "bounce" ---
   else if (
@@ -122,13 +119,12 @@ export function bumpAfl(c: AflCounts, s: string): void {
   else if (s.includes("ruck gather")) c.ruckGather += 1;
   else if (s.includes("contested gather")) c.contestedGather += 1;
   else if (s.includes("gather")) c.gather += 1;
-  // --- Hit out to advantage before "hit out" ---
-  else if (s.includes("hit out to advantage")) c.hitOutToAdvantage += 1;
-  else if (s.includes("hit out")) c.hitOut += 1;
+  // --- Hit Out, HitOut and Hit Out to Advantage are one combined part ---
+  else if (/hit ?out/.test(s)) c.hitOut += 1;
   // --- Tackle: master labels are "Tackles Ineff" / "Tackles Eff". Match
   //     "tackles ineff" BEFORE "tackles eff" ("ineff" contains "eff"). ---
-  else if (s.includes("tackles ineff")) c.ineffectiveTackle += 1;
-  else if (s.includes("tackles eff")) c.effectiveTackle += 1;
+  else if (/tackles? ineff/.test(s)) c.ineffectiveTackle += 1;
+  else if (/tackles? eff/.test(s)) c.effectiveTackle += 1;
   // --- Kick outcomes before kick ins ---
   else if (s.includes("ineffective kick")) c.ineffectiveKick += 1;
   else if (s.includes("effective kick")) c.effectiveKick += 1;
@@ -250,11 +246,9 @@ export const AFL_GROUPS = {
       { key: "effectiveHandball", label: "Effective Handball" },
       { key: "ineffectiveHandball", label: "Ineffective Handball" },
       { key: "handballReceive", label: "Handball Receive" },
-      { key: "contestedMark", label: "Contested Mark" },
-      { key: "uncontestedMark", label: "Uncontested Mark" },
+      { key: "contestedMark", label: "Contested/Uncontested Mark" },
       { key: "interceptMark", label: "Intercept Mark" },
-      { key: "shallowI50Mark", label: "Shallow i50 Mark" },
-      { key: "deepI50Mark", label: "Deep i50 Mark" },
+      { key: "i50Mark", label: "Mark i50 Deep/Shallow" },
     ],
   },
   other: {
@@ -268,7 +262,6 @@ export const AFL_GROUPS = {
       { key: "fiftyMPenalty", label: "50m Penalty" },
       { key: "outOnTheFull", label: "Out on the Full" },
       { key: "hitOut", label: "Hit Out" },
-      { key: "hitOutToAdvantage", label: "Hit Out to Advantage" },
       { key: "ruckGather", label: "Ruck Gather" },
       { key: "clearance", label: "Clearance" },
     ],
