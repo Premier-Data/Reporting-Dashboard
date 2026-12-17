@@ -306,10 +306,12 @@ function eventEndTime(ev: JsonEvent, opts: JsonAdapterOptions, start: number): n
  * matcher actually compares — is then computed with the SAME `codeTime()` the
  * XML parser uses, so stat-specific offsets (corners +5s, turnovers +7s, etc.;
  * goals and throw-ins use the window midpoint with no fixed offset; full list
- * in docs/accuracy-compare-timing.md) are applied identically
- * on both sides. Skipping this
- * would push offset stats (corners, turnovers…) out of tolerance
- * against the master XML.
+ * in docs/accuracy-compare-timing.md) are applied identically on both sides.
+ * Skipping this would push offset stats (corners, turnovers, ...) out of
+ * tolerance against the master XML.
+ *
+ * Exception: AFL name mode (statSource "name") applies no offset at all. Every
+ * AFL stat sits at its JSON relativeTime; see docs/accuracy-compare-timing.md.
  */
 // AFL master exports write some goals as statTypeName "Shot" with statTypeCode
 // "Goal"; the analyst writes them as "Goal". In name mode that one combination
@@ -445,9 +447,16 @@ export function jsonEventsToInstances(
     // native feeds have no end, so end == start.
     const windowEnd = eventEndTime(ev, opts, adjustedStart);
     const end = windowEnd ?? adjustedStart;
-    // Raw time: every stat is shown and matched at its file time (codeTime()
-    // applies no offsets), so any needed offset is visible on the timeline.
-    const mid = codeTime(stat.trim(), adjustedStart, end);
+    // AFL (name mode): every stat displays and matches at its JSON
+    // relativeTime, with no lead-in offset. The xml-compare lead-in offsets
+    // exist for SportsCode XML windows (and football feeds), where <start>
+    // precedes the action. When timeSemantics is "code-time", relativeTime IS
+    // already the code time. Everything else (football/soccer, XML) derives
+    // the code time with codeTime() so both sources align.
+    const mid =
+      nameOnly || opts.timeSemantics === "code-time"
+        ? adjustedStart
+        : codeTime(stat.trim(), adjustedStart, end);
     instances.push({
       id: String(ev.uid ?? crypto.randomUUID()),
       start: adjustedStart,

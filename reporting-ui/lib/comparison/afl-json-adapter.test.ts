@@ -10,7 +10,7 @@ import {
   serializeInstancesToJson,
   type JsonEvent,
 } from "./json-adapter";
-import { compareInstances, codeTime } from "./xml-compare";
+import { compareInstances } from "./xml-compare";
 import { filterToAccuracyCard } from "./accuracy-card";
 import { computeAflPlayerAccuracy } from "./afl-player-accuracy";
 import { scopeToOverlapPaired } from "./overlap-window";
@@ -137,13 +137,14 @@ describe("AFL JSON adapter", () => {
       [ev(1, 100, "Centre Bounce", "CentreBounce", { endRelativeTime: 110 })],
       { statSource: "name" }
     );
-    expect(i.mid).toBe(codeTime("Centre Bounce", 100, 110));
     expect(i.mid).toBe(100);
   });
 
-  it("football native feed keeps the bounce lead-in (rule is AFL name-mode only)", () => {
+  it("football native feed keeps the +9s ball-up lead-in (rule is AFL name-mode only)", () => {
     const [i] = jsonEventsToInstances([ev(1, 100, "Ball Up", "BallUp")], {});
-    expect(i.mid).toBe(codeTime(i.stat.trim(), 100, 100));
+    // Ball Up carries the +9s lead-in; AFL name mode (above) does not.
+    expect(i.stat).toBe("Ball Up");
+    expect(i.mid).toBe(109);
   });
 
   // pd-810-32710 master rows 43/44 and 45/46: one action exported once per
@@ -335,7 +336,9 @@ describe("AFL comparison rules (user decisions)", () => {
     expect(status([ev(1, 100, "Hard Ball Get", "hardballget")], [ev(2, 100, "Loose Ball Get", "looseballget")])).toEqual(["exact"]);
     expect(status([ev(1, 100, "Loose Ball Get", "looseballget")], [ev(2, 100, "Hard Ball Get", "hardballget", other)])).toEqual(["wrong_player"]);
   });
-  it("treats Boundary Throw as Throw In and Tackle Eff. as Tackle Eff", () => {    const np = { playerName: undefined, playerNumber: undefined, playerUid: 0 };
+
+  it("treats Boundary Throw as Throw In and Tackle Eff. as Tackle Eff", () => {
+    const np = { playerName: undefined, playerNumber: undefined, playerUid: 0 };
     expect(status([ev(1, 100, "Boundary Throw", "boundarythrow", np)], [ev(2, 100, "Throw In", "ThrowIn", np)])).toEqual(["exact"]);
     expect(status([ev(1, 100, "Tackle Eff", "TackleEffective")], [ev(2, 100, "Tackle Eff.", "TackleEffective")])).toEqual(["exact"]);
   });

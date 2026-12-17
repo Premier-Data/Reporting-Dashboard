@@ -33,14 +33,17 @@ matcher compares.
   keeps counting across quarters.
 - The JSON adapter applies no per-stat time shift of its own. (A former -6 s
   throw-in shift was removed.)
-- Exception: a native JSON feed (no `endRelativeTime`) is not given the +6 s
-  centre bounce or +9 s around ground bounce / ball up offsets. Its
-  `relativeTime` is already the moment of the bounce. A feed with its own
-  window (this app's Download JSON) keeps the offsets.
-- Aussie Rules JSON (report has `q1Start`..`q4Start`) identifies stats by
+- Exception, AFL: an Aussie Rules JSON feed is read in name mode (see below)
+  and applies NO fixed offset or midpoint rule. Every stat, including Centre
+  Bounce, Throw In, Around Ground Bounce, Start/End Quarter, Kick In and
+  Uncontested Mark, displays and matches at its JSON `relativeTime`. This also
+  holds for this app's Download JSON (which is tagged `sport: "afl"`).
+  Football/soccer feeds and SportsCode XML keep the offset table below.
+- Aussie Rules JSON (report has `sport: "afl"`, or `q3Start`/`q4Start` > 0, or
+  AFL stat names with all quarter starts 0) identifies stats by
   `statTypeName` only; `statTypeCode` is ignored.
 
-## 2. Code time rules (first match wins)
+## 2. Code time rules (first match wins; football and XML only)
 
 1. Fixed offset table: code time = `start + offset`. Not clamped to the window
    end.
@@ -74,8 +77,9 @@ The first matching row in this order is used.
 
 Notes:
 
-- The table does not distinguish sport. A keyword applies to any stat name that
-  matches it, in either sport. The code comment calls `corner` a football stat;
+- The table does not distinguish sport inside `codeTime()`. AFL JSON never
+  calls it (see section 1), so in practice the table applies to football/soccer
+  JSON and to SportsCode XML. The code comment calls `corner` a football stat;
   the others use AFL terms.
 - "Exact" rows match the whole stat name, so `behind` does not catch "Behind
   Assist".
