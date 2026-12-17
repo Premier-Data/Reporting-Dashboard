@@ -91,10 +91,10 @@ describe("AFL player accuracy — group membership", () => {
     }
   });
 
-  it("group sizes are 9/8/7/11/11", () => {
+  it("group sizes are 9/8/6/11/11", () => {
     expect(AFL_GROUPS.scoring.parts.length).toBe(9);
     expect(AFL_GROUPS.defence.parts.length).toBe(8);
-    expect(AFL_GROUPS.possession.parts.length).toBe(7);
+    expect(AFL_GROUPS.possession.parts.length).toBe(6);
     expect(AFL_GROUPS.disposals.parts.length).toBe(11);
     expect(AFL_GROUPS.other.parts.length).toBe(11);
   });
@@ -160,6 +160,11 @@ describe("AFL player accuracy — collision-safe routing", () => {
     expect(partMaster(acc.other, "Ruck Gather")).toBe(1);
     expect(partMaster(acc.possession, "Contested Gather")).toBe(1);
     expect(partMaster(acc.possession, "Gather")).toBe(1);
+  });
+
+  it("loose ball get and hard ball get count as one Possession part", () => {
+    const acc = computeAflPlayerAccuracy([row(inst("Loose Ball Get")), row(inst("Hard Ball Get")), row(inst("Loose/Hard Ball Get"))]);
+    expect(partMaster(acc.possession, "Loose/Hard Ball Get")).toBe(3);
   });
 
   it("hit out to advantage and hit out are distinct Other parts", () => {

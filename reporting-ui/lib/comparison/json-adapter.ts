@@ -328,6 +328,8 @@ function aflStatName(ev: JsonEvent): string {
   if (lower === "player turnover") return "Turnover";
   if (lower === "boundary throw") return "Throw In";
   if (lower === "tackle eff.") return "Tackle Eff";
+  // Loose Ball Get and Hard Ball Get are one stat (player still checked).
+  if (lower === "loose ball get" || lower === "hard ball get") return "Loose/Hard Ball Get";
   // Free kicks: analyst names them "For - <desc>" / "Against - <desc>" with a
   // Free* code; the master names them "<desc>". Compare on the description.
   if (/^free/i.test((ev.statTypeCode ?? "").trim())) {

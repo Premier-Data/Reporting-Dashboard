@@ -330,8 +330,12 @@ describe("AFL comparison rules (user decisions)", () => {
     expect(status([ev(1, 100, "Turnover", "turnover")], [ev(2, 100, "Player Turnover", "Turnover", other)])).toEqual(["wrong_player"]);
   });
 
-  it("treats Boundary Throw as Throw In and Tackle Eff. as Tackle Eff", () => {
-    const np = { playerName: undefined, playerNumber: undefined, playerUid: 0 };
+  it("treats Loose Ball Get and Hard Ball Get as one stat (same player exact, else Wrong player)", () => {
+    expect(status([ev(1, 100, "Loose Ball Get", "looseballget")], [ev(2, 100, "Hard Ball Get", "hardballget")])).toEqual(["exact"]);
+    expect(status([ev(1, 100, "Hard Ball Get", "hardballget")], [ev(2, 100, "Loose Ball Get", "looseballget")])).toEqual(["exact"]);
+    expect(status([ev(1, 100, "Loose Ball Get", "looseballget")], [ev(2, 100, "Hard Ball Get", "hardballget", other)])).toEqual(["wrong_player"]);
+  });
+  it("treats Boundary Throw as Throw In and Tackle Eff. as Tackle Eff", () => {    const np = { playerName: undefined, playerNumber: undefined, playerUid: 0 };
     expect(status([ev(1, 100, "Boundary Throw", "boundarythrow", np)], [ev(2, 100, "Throw In", "ThrowIn", np)])).toEqual(["exact"]);
     expect(status([ev(1, 100, "Tackle Eff", "TackleEffective")], [ev(2, 100, "Tackle Eff.", "TackleEffective")])).toEqual(["exact"]);
   });

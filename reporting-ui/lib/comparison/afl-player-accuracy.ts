@@ -60,8 +60,7 @@ export function initAflCounts(): AflCounts {
     // Possession (7)
     turnover: 0,
     intercept: 0,
-    looseBallGet: 0,
-    hardBallGet: 0,
+    ballGet: 0,
     gather: 0,
     contestedGather: 0,
     bounce: 0,
@@ -162,10 +161,9 @@ export function bumpAfl(c: AflCounts, s: string): void {
   // --- Possession ---
   else if (s.includes("turnover")) c.turnover += 1;
   else if (s.includes("intercept")) c.intercept += 1; // after "intercept mark"
-  else if (s.includes("loose ball get") || s.includes("loose ball"))
-    c.looseBallGet += 1;
-  else if (s.includes("hard ball get") || s.includes("hard ball"))
-    c.hardBallGet += 1;
+  // Loose Ball Get and Hard Ball Get are one combined stat.
+  else if (s.includes("loose ball") || s.includes("hard ball") || s.includes("loose/hard ball"))
+    c.ballGet += 1;
   // --- Defence ---
   else if (s.includes("pressure act")) c.pressureAct += 1;
   else if (s.includes("chase")) c.chase += 1;
@@ -237,8 +235,7 @@ export const AFL_GROUPS = {
     parts: [
       { key: "turnover", label: "Turnover" },
       { key: "intercept", label: "Intercept" },
-      { key: "looseBallGet", label: "Loose Ball Get" },
-      { key: "hardBallGet", label: "Hard Ball Get" },
+      { key: "ballGet", label: "Loose/Hard Ball Get" },
       { key: "gather", label: "Gather" },
       { key: "contestedGather", label: "Contested Gather" },
       { key: "bounce", label: "Bounce" },
