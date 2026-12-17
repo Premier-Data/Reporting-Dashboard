@@ -128,14 +128,114 @@ function parseNumber(...candidates: string[]): number | null {
 }
 
 /**
- * The time an instance is shown and matched at: its raw start time, exactly
- * as coded. No stat-specific offsets or midpoint shifts are applied, so the
- * timeline shows the file's own times and any needed offset is visible.
- * Both the XML parser and the JSON adapter use this. `stat` and `end` are
- * kept in the signature for callers.
+ * Stat-specific fixed offsets (seconds after start) for the code time.
+ * Some stats are coded with a consistent lead-in rather than sitting at
+ * the midpoint of the window. For these, code time = start + offset.
+ * Everything not listed here uses the midpoint of start/end.
  */
-export function codeTime(_stat: string, start: number, _end: number): number {
-  return start;
+// Order matters: codeTime() uses the FIRST keyword the stat text
+// includes, so list more specific phrases before broader ones (e.g.
+// "around ground bounce" before any generic "bounce").
+// `exact: true` matches the whole (normalised) stat name, so short words
+// like "goal"/"behind" don't accidentally catch "Goal Assist" etc.
+// `exact` omitted = substring match (for phrase variants like bounces).
+const STAT_START_OFFSETS: {
+  keyword: string;
+  offset: number;
+  exact?: boolean;
+}[] = [
+  // Corners (football) are marked at the start of the build-up; the actual
+  // delivery is ~5s later, so code time = start + 5s. "corner" is a substring
+  // match so it covers "Corner", "Corners", "Corner Won", etc.
+  { keyword: "corner", offset: 5 },
+
+  { keyword: "uncontested mark", offset: 5 },
+
+  // Around-the-ground bounce (sometimes coded as "Ball Up") — 9s.
+  // Must come before centre-bounce so "bounce" phrasing resolves here.
+  { keyword: "around the ground bounce", offset: 9 },
+  { keyword: "around ground bounce", offset: 9 },
+  { keyword: "ball up", offset: 9 },
+
+  // Centre bounce — 6s.
+  { keyword: "centre bounce", offset: 6 },
+  { keyword: "center bounce", offset: 6 },
+
+  // Throw ins (aka boundary throws) — NO fixed offset. The code time falls
+  // through to the window midpoint (for feed events where end === start, that
+  // is simply the start). A former +7s offset was removed: throw-ins show no
+  // consistent lead-in to correct for (see the check-562 investigation), so
+  // forcing one only pushed them out of alignment.
+
+  // Kick ins — 6s.
+  { keyword: "kick in", offset: 6 },
+  { keyword: "kick-in", offset: 6 },
+
+  // Turnovers — 7s.
+  { keyword: "turnover", offset: 7 },
+
+  // Effective & ineffective kicks — 5s. "ineffective kick" is listed
+  // first; order doesn't matter here since both map to 5s, but keeping
+  // the more specific phrase first is safe practice.
+  { keyword: "ineffective kick", offset: 5 },
+  { keyword: "effective kick", offset: 5 },
+
+  // Scoring shots. "rushed behind" MUST be listed before "behind" so a
+  // rushed behind resolves to 6s, not the plain-behind 30s rule.
+  // "goal"/"behind" use exact matching so they don't catch things like
+  // "Goal Assist" or "Behind Assist".
+  { keyword: "rushed behind", offset: 6, exact: true },
+  { keyword: "rushed behinds", offset: 6, exact: true },
+  { keyword: "behind", offset: 30, exact: true },
+  { keyword: "behinds", offset: 30, exact: true },
+  // NB: Goals get NO fixed start offset. They are coded within a short
+  // lead/lag window (e.g. start 2609s / end 2619s in the master export), so
+  // the true moment is the window midpoint — exactly what SportsCode's
+  // timeline shows. An earlier +45s offset pushed the code time ~35s PAST the
+  // instance's own end, so goals displayed (and matched) far too late (a 6:32
+  // goal appeared at ~7:17). Falling through to the midpoint rule below keeps
+  // goals aligned with the source timeline. Both the XML parser and the JSON
+  // adapter call codeTime(), so this applies identically to both sources.
+];
+
+/**
+ * The "code time" for an instance — the moment the action actually
+ * happened within the lead/lag window.
+ *   - Stats with a fixed offset (see STAT_START_OFFSETS): start + offset.
+ *     NOT clamped to the window end (the offset is honoured exactly).
+ *   - "shot saved": midpoint - 2s. touch / foul / claim / save: midpoint + 2s.
+ *   - Everything else: the midpoint of start and end.
+ *   Full reference: docs/accuracy-compare-timing.md.
+ */
+export function codeTime(stat: string, start: number, end: number): number {
+  const s = normStat(stat);
+  const rule = STAT_START_OFFSETS.find((r) =>
+    r.exact ? s === r.keyword : s.includes(r.keyword)
+  );
+  if (rule) {
+    // Honour the configured offset exactly (these are deliberate fixed
+    // lead-ins, e.g. a corner is coded 5s after the start marker, so the
+    // window is expected to be long enough — don't clamp to end). NB: goals
+    // carry NO fixed offset (see STAT_START_OFFSETS) and fall through to the
+    // window midpoint below.
+    return start + rule.offset;
+  }
+  const mid = (start + end) / 2;
+  // "Shot Saved" is coded slightly late, so nudge it 2s EARLIER. Checked
+  // before the generic "save" rule below (which shifts keeper "Saves" later).
+  if (s.includes("shot saved")) return mid - 2;
+  // These stats are coded slightly early relative to the actual moment, so
+  // nudge their code time 2s later (relative to the window midpoint) to line
+  // up. "foul" covers both "Foul" and "Fouls Drawn".
+  if (
+    s.includes("touch") ||
+    s.includes("foul") ||
+    s.includes("claim") ||
+    s.includes("save")
+  ) {
+    return mid + 2;
+  }
+  return mid;
 }
 
 /**
