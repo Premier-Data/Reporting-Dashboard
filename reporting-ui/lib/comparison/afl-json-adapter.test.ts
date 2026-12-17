@@ -7,6 +7,7 @@ import {
   jsonAdapterOptionsForReport,
   isAflReport,
   isAflMarkerStat,
+  serializeInstancesToJson,
   type JsonEvent,
 } from "./json-adapter";
 import { compareInstances, codeTime } from "./xml-compare";
@@ -398,5 +399,75 @@ describe("AFL Kick In pairing (TEMPORARY 30s rule)", () => {
     const m = toInstances(aflReport([ev(1, 597, "Effective Kick", "kick")]));
     const a = toInstances(aflReport([ev(2, 580, "Effective Kick", "KickEffective")]));
     expect(compareInstances(m, a, 3).rows.map((r) => r.status).sort()).toEqual(["extra", "missed"]);
+  });
+});
+// Regression: Centre Bounce / Throw In / Around Ground Bounce / Start Quarter
+// must display at the file relativeTime, also after the app re-serializes the
+// timeline (master edit, saved check, dispute correction, Download JSON).
+describe("AFL marker display time survives a JSON round trip", () => {
+  // Shapes mirror Reports32710.json (master) and the pd-810-32710 analyst feed.
+  const marker = (uid: number, relativeTime: number, statTypeName: string, statTypeCode: string, preBuffer: number) =>
+    ev(uid, relativeTime, statTypeName, statTypeCode, {
+      teamName: "",
+      teamUid: 0,
+      playerName: "",
+      playerUid: 0,
+      playerNumber: undefined,
+      ...({ preBuffer, postBuffer: 15 } as Partial<JsonEvent>),
+    });
+  const master = aflReport([
+    marker(30000, 175, "Start Quarter", "StartQuarter", 5),
+    marker(30001, 182, "Centre Bounce", "CentreBounce", 5),
+    marker(30082, 425, "Boundary Throw", "BoundaryThrow", 5),
+    marker(30309, 1422, "Around Ground Bounce", "AroundGroundBounce", 8),
+    ev(30010, 200, "Effective Kick", "KickEffective"),
+  ]);
+  const analyst = aflReport([
+    marker(46, 180, "Start Quarter", "StartQuarter", 0),
+    marker(47, 183, "Centre Bounce", "CentreBounce", 0),
+    marker(90, 425, "Throw In", "ThrowIn", 0),
+    marker(300, 1423, "Around Ground Bounce", "AroundGroundBounce", 0),
+  ]);
+  const expected: Record<string, [number, number]> = {
+    "Start Quarter": [175, 180],
+    "Centre Bounce": [182, 183],
+    "Throw In": [425, 425],
+    "Around Ground Bounce": [1422, 1423],
+  };
+  const reimport = (insts: ReturnType<typeof toInstances>) => {
+    const parsed = JSON.parse(serializeInstancesToJson(insts));
+    return jsonEventsToInstances(parsed.allStatistics, jsonAdapterOptionsForReport(parsed));
+  };
+  const midOf = (insts: ReturnType<typeof toInstances>, stat: string) =>
+    insts.find((i) => i.stat === stat)?.mid;
+
+  it("native feeds: displayed time equals relativeTime on both sides", () => {
+    const m = toInstances(master);
+    const a = toInstances(analyst);
+    for (const [stat, [mt, at]] of Object.entries(expected)) {
+      expect(midOf(m, stat), `master ${stat}`).toBe(mt);
+      expect(midOf(a, stat), `analyst ${stat}`).toBe(at);
+    }
+  });
+
+  it("re-serialized feeds: displayed time still equals relativeTime on both sides", () => {
+    const m = reimport(toInstances(master));
+    const a = reimport(toInstances(analyst));
+    for (const [stat, [mt, at]] of Object.entries(expected)) {
+      expect(midOf(m, stat), `master ${stat}`).toBe(mt);
+      expect(midOf(a, stat), `analyst ${stat}`).toBe(at);
+    }
+    // Other stats also stay at file time (no +5s kick lead-in).
+    expect(midOf(m, "Effective Kick")).toBe(200);
+  });
+
+  it("re-serialized master pairs with the analyst at the file-time difference", () => {
+    const r = compareInstances(reimport(toInstances(master)), toInstances(analyst), 3);
+    const delta = (stat: string) =>
+      r.rows.find((row) => row.status === "exact" && row.master?.stat === stat)?.timeDelta;
+    expect(delta("Centre Bounce")).toBe(1);
+    expect(delta("Throw In")).toBe(0);
+    expect(delta("Around Ground Bounce")).toBe(1);
+    expect(delta("Start Quarter")).toBe(5);
   });
 });

@@ -40,6 +40,7 @@ import {
   type Instance,
   buildCode,
   codeTime,
+  detectSportFromInstances,
 } from "./xml-compare";
 
 /** A single coded event as delivered by the JSON feed. */
@@ -144,6 +145,9 @@ export type JsonAdapterOptions = {
 export function isAflReport(report: unknown): boolean {
   if (!report || typeof report !== "object") return false;
   const r = report as Record<string, unknown>;
+  // serializeInstancesToJson cannot carry the quarter starts (an Instance has
+  // none), so it tags an AFL timeline with sport: "afl" instead.
+  if (r.sport === "afl") return true;
   return ["q1Start", "q2Start", "q3Start", "q4Start"].some((k) => k in r);
 }
 
@@ -432,9 +436,11 @@ export function jsonEventsToInstances(
     // window), so adding them displayed every such stat late. With no window
     // in the feed every stat shows at its file time. Only a feed that carries
     // its own window (this app's Download JSON) keeps codeTime() so it
-    // round-trips to the XML's code time.
+    // round-trips to the XML's code time. A zero-width window (end == start) is
+    // a native event re-serialized by this app, so it keeps its file time too.
     const mid =
-      opts.timeSemantics === "code-time" || (nameOnly && windowEnd === null)
+      opts.timeSemantics === "code-time" ||
+      (nameOnly && (windowEnd === null || windowEnd === adjustedStart))
         ? adjustedStart
         : codeTime(stat.trim(), adjustedStart, end);
     instances.push({
@@ -847,8 +853,12 @@ export function instancesToNativeStatEvents(
  * round-trips through STAT_CODE_MAP back to the same canonical label.
  */
 export function serializeInstancesToJson(instances: Instance[]): string {
+  // Tag AFL timelines so the re-import stays in AFL name mode (isAflReport);
+  // without it the native quarter markers are lost and every AFL stat gets the
+  // XML lead-in offsets again (Centre Bounce +6s, Around Ground Bounce +9s...).
+  const sport = detectSportFromInstances(instances) === "afl" ? { sport: "afl" } : {};
   return JSON.stringify(
-    { allStatistics: instancesToNativeStatEvents(instances) },
+    { ...sport, allStatistics: instancesToNativeStatEvents(instances) },
     null,
     2
   );
