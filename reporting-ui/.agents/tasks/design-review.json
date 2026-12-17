@@ -1,38 +1,46 @@
 {
-  "verdict": "APPROVED",
+  "verdict": "CHANGES_REQUESTED",
   "findings": [
     {
       "id": 1,
-      "severity": "NIT",
-      "title": "\"SAME philosophy as player-accuracy.ts\" is an imprecise framing",
-      "where": "D2.1",
-      "problem": "player-accuracy.ts sums per-stat absolute errors before dividing (to stop one stat's over-count cancelling another's under-count). The new metric sums each side's category volume first, then takes one |a-m|, which allows sub-stat cancellation within a group. This is intended (breakdown-agnostic volume) but the wording overstates equivalence.",
-      "fix": "Reword D2.1: it reuses the absolute-difference SHAPE applied to the per-category VOLUME total, not to summed per-stat errors, and deliberately does not guard against sub-stat cancellation."
+      "severity": "HIGH",
+      "title": "Deployment-target open question is load-bearing and unresolved; it decides where the server code lives",
+      "location": "Architecture decision + Open question 1",
+      "problem": "The mechanism choice (Supabase Edge Function vs Next.js app/api/deputy/route.ts) hinges on whether production is a static export or a server target. The design leaves this as a blocking open question rather than committing to one path, so a coder cannot start.",
+      "fix": "Commit to the Edge Function (deputy-read) on the committed evidence (next.config.js output: 'export', deploy script gh-pages -d out); treat the .open-next entry in the gh-pages publish cache as stale build output. Move the Route-Handler option to a rejected-alternatives note."
     },
     {
       "id": 2,
-      "severity": "NIT",
-      "title": "foulsDrawn is an undocumented member of the dropped-here set",
-      "where": "FR5 / D2.4 step 7 / D3",
-      "problem": "bumpFootball classifies 'fouls drawn' into foulsDrawn, which no displayed category's parts include, so a foulsDrawn-only player is dropped. The divergence enumeration (ballRecoveries/groundDuels/aerials/headers) silently omits foulsDrawn, making the list read as exhaustive when it is not.",
-      "fix": "Add a parenthetical to FR5/D3 noting foulsDrawn also maps to no displayed category and is neither shown nor counted toward the drop rule."
+      "severity": "MEDIUM",
+      "title": "Edge Function CORS required but design points at a non-existent pattern to mirror",
+      "location": "Edge Function index.ts responses/CORS bullet",
+      "problem": "The static site calls the function cross-origin, so Access-Control-Allow-Origin + OPTIONS preflight are mandatory. The design says to 'mirror the header style used elsewhere', but the only existing function (deputy-sync) sets no CORS headers at all (verified via grep over supabase/functions/**). Following that guidance ships a broken function.",
+      "fix": "Replace 'mirror elsewhere' with an explicit CORS spec: a CORS header object (Allow-Origin '*' or the pinned Pages origin, Allow-Methods 'GET, OPTIONS', Allow-Headers 'authorization, apikey, content-type'), an OPTIONS 204 preflight, and the headers applied to the 200 AND the 400/405/500 error responses."
     },
     {
       "id": 3,
       "severity": "NIT",
-      "title": "No AC exercises an over-count at the category level via the aggregator",
-      "where": "Acceptance Criteria (AC5/AC6 test the bare metric; AC7 is a clean tally)",
-      "problem": "The sub-stat-cancellation behaviour is only reachable through computePlayerCategoryTally's category summing; no AC pins it, so a future change to categoryTotal could pass all ACs while altering results.",
-      "fix": "Add AC7b: master ['Tackles Successful','Interceptions'] (Defensive m=2), analyst ['Blocks','Blocks','Clearances'] (Defensive a=3) => Defensive { a:3, m:2, pct:0.5 }."
+      "title": "'Route Handlers don't exist in a static export' is imprecise (conclusion still correct)",
+      "location": "Architecture decision -> constraint chain step 3",
+      "problem": "Per 02-guides/static-exports.md, a GET Route Handler renders a static response at build time; what is unsupported is relying on Request/per-request values. The real disqualifier is build-time-only execution plus baking the service-role key into published static assets.",
+      "fix": "Reword step 3 to state a route.ts under output: export runs only at next build, cannot read per-request values, and would serialize the service key into out/; cite static-exports.md Unsupported Features alongside the route-handlers doc."
     },
     {
       "id": 4,
       "severity": "NIT",
-      "title": "Scope chip uses teamDisplay while row labels keep canonical team",
-      "where": "D6 Team filter vs D6 Display-name note",
-      "problem": "The header scope chip maps canonical Home/Away to a club name via teamDisplay, but row labels show the raw canonical team for parity with the Player stats table. Both individually match existing sections, but the asymmetry is unstated and an implementer might unify them.",
-      "fix": "Add a line to D6 stating the asymmetry is deliberate (chip mirrors other section headers; row labels mirror the Player stats table) and must not be unified."
+      "title": "PostgREST discarded filter left as 'verify / maybe view' rather than decided",
+      "location": "Timesheets query note",
+      "problem": "The .or('discarded.is.null,discarded.eq.false') filter is valid PostgREST but the design hedges ('verify ... unless it misbehaves'), passing a runtime decision to the coder.",
+      "fix": "State the .or filter is the chosen approach (valid PostgREST) and do not add a DB view/migration for v1; keep the view only as a future option."
+    },
+    {
+      "id": 5,
+      "severity": "NIT",
+      "title": "total_time rendered as hours on an unverified unit assumption",
+      "location": "Columns tables ('Total (h)') + formatting note",
+      "problem": "total_time is numeric (migration 001) from toNum(r.TotalTime) (mappers.ts) but neither documents the unit; labeling '(h)' and formatting toFixed(2) assumes hours.",
+      "fix": "Confirm Deputy TotalTime is hours and keep '(h)', or label neutrally ('Total') and render the raw number until confirmed."
     }
   ],
-  "reviewDoc": "c:\\Users\\AndyDin\\reporting-dashboard\\.worktrees\\player-category-tally\\reporting-ui\\.agents\\tasks\\design-doc-review.md"
+  "reviewDoc": "c:\\Users\\AndyDin\\reporting-dashboard\\reporting-ui\\.agents\\tasks\\deputy-api-design-review.md"
 }
